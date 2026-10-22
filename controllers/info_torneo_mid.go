@@ -124,6 +124,7 @@ type TorneoGrupoDetalle struct {
 }
 
 type RespuestaDetalleTorneo struct {
+	ID           int                      `json:"Id"`
 	NombreTorneo string                   `json:"NombreTorneo"`
 	Imagen       string                   `json:"Imagen"`
 	Ubicacion    string                   `json:"Ubicacion"`
@@ -163,6 +164,7 @@ type RespuestaInfoTorneo struct {
 }
 
 type RespuestaTournaments struct {
+	ID                int    `json:"Id"`
 	NombreDeporte     string `json:"NombreDeporte"`
 	NombreTorneo      string `json:"NombreTorneo"`
 	Imagen            string `json:"Imagen"`
@@ -390,6 +392,7 @@ func (c *Info_torneo_midController) GetOne() {
 	estado := estadoTorneo(fechaInicio, fechaFin, time.Now())
 
 	respuesta := RespuestaDetalleTorneo{
+		ID:           torneo.ID,
 		NombreTorneo: torneo.Nombre,
 		Imagen:       urlImagen,
 		Ubicacion:    torneo.Lugar,
@@ -484,6 +487,32 @@ func consultarCRUD(ctx context.Context, url string, destino interface{}) error {
 		return fmt.Errorf("respuesta JSON inválida de %s: %w", url, err)
 	}
 	return nil
+}
+
+func decodeListResponse[T any](body []byte) ([]T, error) {
+	var encoded string
+	if err := json.Unmarshal(body, &encoded); err == nil {
+		body = []byte(encoded)
+	}
+
+	var items []T
+	if err := json.Unmarshal(body, &items); err == nil {
+		return items, nil
+	}
+
+	var respuesta struct {
+		Data json.RawMessage `json:"Data"`
+	}
+	if err := json.Unmarshal(body, &respuesta); err != nil {
+		return nil, err
+	}
+	if len(respuesta.Data) == 0 || string(respuesta.Data) == "null" {
+		return nil, nil
+	}
+	if err := json.Unmarshal(respuesta.Data, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 func responderErrorConsulta(c *Info_torneo_midController, mensaje string, err error) {
@@ -655,21 +684,15 @@ func (c *Info_torneo_midController) GetAll() {
 		return
 	}
 
-	var torneos []TorneoInfo
-	if err = json.Unmarshal(bodyTorneos, &torneos); err != nil {
-		var respuesta struct {
-			Data []TorneoInfo `json:"Data"`
+	torneos, err := decodeListResponse[TorneoInfo](bodyTorneos)
+	if err != nil {
+		c.Ctx.Output.SetStatus(http.StatusBadGateway)
+		c.Data["json"] = map[string]interface{}{
+			"Error":   "Respuesta JSON inválida del API de torneos.",
+			"Detalle": err.Error(),
 		}
-		if envelopeErr := json.Unmarshal(bodyTorneos, &respuesta); envelopeErr != nil {
-			c.Ctx.Output.SetStatus(http.StatusBadGateway)
-			c.Data["json"] = map[string]interface{}{
-				"Error":   "Respuesta JSON inválida del API de torneos.",
-				"Detalle": envelopeErr.Error(),
-			}
-			c.ServeJSON()
-			return
-		}
-		torneos = respuesta.Data
+		c.ServeJSON()
+		return
 	}
 
 	responseDeportes, err := http.Get("http://localhost:8083/v1/tipo_deporte")
@@ -705,21 +728,15 @@ func (c *Info_torneo_midController) GetAll() {
 		return
 	}
 
-	var deportes []Deporte
-	if err = json.Unmarshal(bodyDeportes, &deportes); err != nil {
-		var respuesta struct {
-			Data []Deporte `json:"Data"`
+	deportes, err := decodeListResponse[Deporte](bodyDeportes)
+	if err != nil {
+		c.Ctx.Output.SetStatus(http.StatusBadGateway)
+		c.Data["json"] = map[string]interface{}{
+			"Error":   "Respuesta JSON inválida del API de tipos de deporte.",
+			"Detalle": err.Error(),
 		}
-		if envelopeErr := json.Unmarshal(bodyDeportes, &respuesta); envelopeErr != nil {
-			c.Ctx.Output.SetStatus(http.StatusBadGateway)
-			c.Data["json"] = map[string]interface{}{
-				"Error":   "Respuesta JSON inválida del API de tipos de deporte.",
-				"Detalle": envelopeErr.Error(),
-			}
-			c.ServeJSON()
-			return
-		}
-		deportes = respuesta.Data
+		c.ServeJSON()
+		return
 	}
 
 	deportesPorID := make(map[int]string, len(deportes))
@@ -846,6 +863,7 @@ func (c *Info_torneo_midController) GetAll() {
 		}
 
 		resultado = append(resultado, RespuestaTournaments{
+			ID:                torneo.ID,
 			NombreDeporte:     nombreDeporte,
 			NombreTorneo:      torneo.Nombre,
 			Imagen:            urlImagen,
