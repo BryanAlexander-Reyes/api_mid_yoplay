@@ -25,6 +25,7 @@ type Info_torneo_midController struct {
 // Se completarán al conectar las consultas reales del repositorio.
 type TorneoInfo struct {
 	ID                int               `json:"Id"`
+	IdUsuario         int               `json:"IdUsuario"`
 	Deporte           int               `json:"IdTipoDeporte"`
 	Nombre            string            `json:"NombreTorneo"`
 	Objetivo          string            `json:"Objetivo"`
@@ -165,6 +166,7 @@ type RespuestaInfoTorneo struct {
 
 type RespuestaTournaments struct {
 	ID                int    `json:"Id"`
+	IdUsuario         int    `json:"IdUsuario"`
 	NombreDeporte     string `json:"NombreDeporte"`
 	NombreTorneo      string `json:"NombreTorneo"`
 	Imagen            string `json:"Imagen"`
@@ -858,6 +860,7 @@ func (c *Info_torneo_midController) GetAll() {
 
 		resultado = append(resultado, RespuestaTournaments{
 			ID:                torneo.ID,
+			IdUsuario:         torneo.IdUsuario,
 			NombreDeporte:     nombreDeporte,
 			NombreTorneo:      torneo.Nombre,
 			Imagen:            urlImagen,

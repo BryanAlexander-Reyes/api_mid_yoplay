@@ -19,6 +19,7 @@ type TorneoController struct {
 }
 
 type TorneoEntrada struct {
+	IdUsuario           int                 `json:"IdUsuario"`
 	IdTipoDeporte      int                 `json:"IdTipoDeporte"`
 	NombreTorneo       string              `json:"NombreTorneo"`
 	FechaInicio        string              `json:"FechaInicio"`
@@ -420,6 +421,7 @@ if torneo.IdTipoDistribucion == distribucionGrupos {
 
 	// 2. Crear el torneo con los IDs de las relaciones.
 	datosTorneo := map[string]interface{}{
+		"IdUsuario":           torneo.IdUsuario,
 		"IdTipoDeporte":      torneo.IdTipoDeporte,
 		"NombreTorneo":       torneo.NombreTorneo,
 		"FechaInicio":        fechaInicio,
