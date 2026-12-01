@@ -2,9 +2,15 @@ package helper
 
 import (
 	"api_mid_yoplay/models"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
 	beego "github.com/beego/beego/v2/server/web"
 	"google.golang.org/api/idtoken"
@@ -41,6 +47,11 @@ func ValidarTokenGoogle(ctx context.Context, token string)(*models.UsuarioGoogle
 		return nil, errors.New("el correo de Google no esta verificado")
 	}
 
+	validarDominio:= strings.HasPrefix(correo, "@gmail.com")
+	if !validarDominio {
+		return nil, errors.New("el correo no pertenece al dominio de Gmail")
+	}
+
 	subject := payload.Subject
 	if subject ==""{
 		return nil, errors.New("No fue posible obtener el identificador de Google")
@@ -51,4 +62,43 @@ func ValidarTokenGoogle(ctx context.Context, token string)(*models.UsuarioGoogle
 		Correo: correo,
 	}, nil
 
+}
+
+
+func VincularIdGoogle(idUsuario int, IdGoogle string)error {
+	urlUsuario, err := beego.AppConfig.String("url_usuario")
+	if err != nil || urlUsuario == "" {	
+		return errors.New("No fue posible obtner la Url del usuario")
+	}
+	urlConsulta := urlUsuario +"/" +strconv.Itoa(idUsuario)+"/google"
+
+	solicitud := map[string]string{
+		"id_google": IdGoogle,
+	}
+	cuerpo, err := json.Marshal(solicitud)
+	if err != nil {
+		return fmt.Errorf("No fue posible convertir la solicitud a JSON: %w", err)
+	}
+
+	peticion, err :=http.NewRequest(http.MethodPut, urlConsulta, bytes.NewBuffer(cuerpo))
+	if err != nil {
+		return fmt.Errorf("No fue posible crear la solicitud: %w", err)
+	}
+	peticion.Header.Set("Content-Type", "application/json")
+
+	cliente := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+
+	respuesta, err := cliente.Do(peticion)
+	if err != nil {
+		return fmt.Errorf("No fue posible ejecutar la solicitud: %w", err)
+	}
+	defer respuesta.Body.Close()
+	if respuesta.StatusCode != http.StatusOK{
+		return fmt.Errorf("El crud respondio con el estao: %w", respuesta.StatusCode)
+	}
+
+
+	return nil
 }

@@ -25,6 +25,7 @@ type IdUsuario struct {
 	Nombre   string `json:"nombre"`
 	Apellido string `json:"apellido"`
 	Activo bool  `json:"activo"`
+	IdGoogle *string `json:"id_google"`
 }
 type responseContrasena struct {
 	Data []IdContrasena `json:"Data"`

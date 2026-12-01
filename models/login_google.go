@@ -8,3 +8,8 @@ type UsuarioGoogle struct {
 type LoginGoogle struct {
 	Token string `json:"token"`
 }
+
+type VincularGoogle struct {
+	Contrasena string `json:"contrasena"`
+	Token  string `json:"token"`
+}

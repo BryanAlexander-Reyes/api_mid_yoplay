@@ -25,4 +25,6 @@ func init() {
 	beego.Router("/api/reglamento",&controllers.ReglamentoMIDController{},"post:CrearReglamento",)	
 	// beego.Router("/api/equipo/registro",&controllers.EquipoMIDController{},"post:Post",) 
 	beego.Router("/api/login",&controllers.MidLoginController{},"post:IniciarSeSion",)
+	beego.Router("/api/loginGoogle",&controllers.MidLoginGoogleController{},"post:IniciarSesionGoogle",)
+	beego.Router("/api/vincularGoogle",&controllers.MidLoginGoogleController{},"post:VincularGoogle",)
 }
