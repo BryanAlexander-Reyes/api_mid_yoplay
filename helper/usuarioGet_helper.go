@@ -24,6 +24,7 @@ type IdUsuario struct {
 	Email    string `json:"Email"`
 	Nombre   string `json:"nombre"`
 	Apellido string `json:"apellido"`
+	Activo bool  `json:"activo"`
 }
 type responseContrasena struct {
 	Data []IdContrasena `json:"Data"`
@@ -119,6 +120,46 @@ func ObtenerIDUsuarioCorreo(correo string) (int, error) {
 
 	return resultado.Data[0].ID, nil
 
+}
+
+// funcion para obtener el correo del usuario "estado"
+
+func ObtenerCorreoUsuario(correo string) (*IdUsuario, error) {
+	urlUsuarios, _ := beego.AppConfig.String("url_usuario")
+	urlconsulta := urlUsuarios + "?query=" + url.QueryEscape("Email:"+correo)
+
+	peticion, err := http.NewRequest(http.MethodGet, urlconsulta, nil)
+	if err != nil {
+		return nil, err
+	}
+	cliente := &http.Client{}
+
+	respuesta, err := cliente.Do(peticion)
+	if err != nil {
+		return nil, err
+	}
+	defer respuesta.Body.Close()
+	if respuesta.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("El crud respondio con el estado: %d", respuesta.StatusCode)
+	}
+
+	cuerpo, err := io.ReadAll(respuesta.Body)
+	if err != nil {
+		return nil, err
+	}
+	fmt.Printf("Respuesta Crud: %s", string(cuerpo))
+
+	var resultado responseUsuario
+	err = json.Unmarshal(cuerpo, &resultado)
+	if err != nil {
+		return nil, fmt.Errorf("no se pudo convertir la peticion ")
+	}
+
+	if len(resultado.Data) == 0 {
+		return nil, errors.New("no se encontró el usuario con ese correo")
+	}
+
+	return &resultado.Data[0], nil
 }
 
 func ObtenerIdContrasena(IdUSUARIO int) (int, error) {

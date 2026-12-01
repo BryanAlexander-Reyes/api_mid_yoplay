@@ -14,7 +14,7 @@ type MidLoginGoogleController struct{
 }
 
 
-func (c *MidLoginController) IniciarSesionGoogle(){
+func (c *MidLoginGoogleController) IniciarSesionGoogle(){
 	var request models.LoginGoogle
 
 	err:= json.NewDecoder(c.Ctx.Request.Body).Decode(&request)
@@ -37,7 +37,7 @@ func (c *MidLoginController) IniciarSesionGoogle(){
 		c.ServeJSON()
 		return
 	}
-	idUsuario, err := helper.ObtenerIDUsuarioCorreo(usuarioGoogle.Correo)
+	idUsuario, err := helper.ObtenerCorreoUsuario(usuarioGoogle.Correo)
 	if err != nil{
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 		c.Data["json"] = map[string]string{
@@ -46,10 +46,18 @@ func (c *MidLoginController) IniciarSesionGoogle(){
 		c.ServeJSON()
 		return
 	}
-	if idUsuario <= 0 {
+	if idUsuario.ID <= 0 {
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 		c.Data["json"] = map[string]string{
 			"mensaje": "El identificador del usuario no es valido",
+		}
+		c.ServeJSON()
+		return
+	}
+	if idUsuario.Activo == false{
+		c.Ctx.Output.SetStatus(http.StatusForbidden)
+		c.Data["json"] = map[string]string{
+			"mensaje": "El usuario no está activo",
 		}
 		c.ServeJSON()
 		return

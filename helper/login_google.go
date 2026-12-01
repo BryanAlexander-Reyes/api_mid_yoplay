@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	beego "github.com/beego/beego/v2/server/web"
 	"google.golang.org/api/idtoken"
 )
@@ -34,7 +35,7 @@ func ValidarTokenGoogle(ctx context.Context, token string)(*models.UsuarioGoogle
 		return nil, errors.New("No fue posible obtener el correo de google")
 	}
 
-	correoVerificado, ok := payload.Claims["email.verificado"].(bool)
+	correoVerificado, ok := payload.Claims["email_verified"].(bool)
 
 	if !ok || !correoVerificado{
 		return nil, errors.New("el correo de Google no esta verificado")
