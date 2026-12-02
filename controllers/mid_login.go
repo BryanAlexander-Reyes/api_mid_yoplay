@@ -42,6 +42,7 @@ func (c *MidLoginController) IniciarSeSion() {
 	if err != nil {
 		c.Ctx.Output.SetStatus(http.StatusUnauthorized)
 		c.Data["json"] = map[string]string{
+			"codigo":"UsuarioIncorrecto",
 			"mensaje": "No se encontró el usuario",
 		}
 		c.ServeJSON()
@@ -51,6 +52,7 @@ func (c *MidLoginController) IniciarSeSion() {
 	if err != nil {
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 		c.Data["json"] = map[string]string{
+			"codigo": "ErrorInterno",
 			"mensaje": "No fue posible obtener la contraseña del usuario",
 		}
 		c.ServeJSON()
@@ -60,6 +62,7 @@ func (c *MidLoginController) IniciarSeSion() {
 	if err != nil {
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 		c.Data["json"] = map[string]string{
+			"codigo": "ErrorInterno",
 			"mensaje": "No fue posible obtener el hash de la contrasena",
 		}
 		c.ServeJSON()
@@ -72,7 +75,8 @@ func (c *MidLoginController) IniciarSeSion() {
 	if err != nil {
 		c.Ctx.Output.SetStatus(http.StatusUnauthorized)
 		c.Data["json"] = map[string]string{
-			"mensaje": "Correo o contraseña incorrectos ingrese un correo valido o una contraseña valida",
+			"codigo":"ContrasenaIncorrecta",
+			"mensaje": "Contraseña incorrecta",
 		}
 		c.ServeJSON()
 		return

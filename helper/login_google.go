@@ -96,7 +96,7 @@ func VincularIdGoogle(idUsuario int, IdGoogle string)error {
 	}
 	defer respuesta.Body.Close()
 	if respuesta.StatusCode != http.StatusOK{
-		return fmt.Errorf("El crud respondio con el estao: %w", respuesta.StatusCode)
+		return fmt.Errorf("El crud respondio con el estao: %d", respuesta.StatusCode)
 	}
 
 

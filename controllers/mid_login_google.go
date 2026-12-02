@@ -41,6 +41,7 @@ func (c *MidLoginGoogleController) IniciarSesionGoogle() {
 	if err != nil {
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 		c.Data["json"] = map[string]string{
+			"codigo": "UsuarioNoEncontrado",
 			"mensaje": "No fue posible autenticar el usuasuario con el CRUD",
 		}
 		c.ServeJSON()
@@ -49,6 +50,7 @@ func (c *MidLoginGoogleController) IniciarSesionGoogle() {
 	if idUsuario.ID <= 0 {
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 		c.Data["json"] = map[string]string{
+			"codigo": "UsuarioNoEncontrado",
 			"mensaje": "El identificador del usuario no es valido",
 		}
 		c.ServeJSON()
@@ -57,6 +59,7 @@ func (c *MidLoginGoogleController) IniciarSesionGoogle() {
 	if idUsuario.Activo == false {
 		c.Ctx.Output.SetStatus(http.StatusForbidden)
 		c.Data["json"] = map[string]string{
+			"codigo": "UsuarioNoActivo",
 			"mensaje": "El usuario no está activo",
 		}
 		c.ServeJSON()
