@@ -73,10 +73,10 @@ func (c *MidLoginGoogleController) IniciarSesionGoogle() {
 			c.Data["json"] = map[string]string{
 				"mensaje": "No fue posible vincular la cuenta de GOOGLE",
 			}
+			c.ServeJSON()
+			return
 		}
-		c.ServeJSON()
-		return
-	}else if *idUsuario.IdGoogle != usuarioGoogle.Subject {
+	} else if *idUsuario.IdGoogle != usuarioGoogle.Subject {
 		c.Ctx.Output.SetStatus(http.StatusForbidden)
 		c.Data["json"] = map[string]string{
 			"mensaje": "La cuenta de google no coincide con la cuenta del usuario",
@@ -85,9 +85,9 @@ func (c *MidLoginGoogleController) IniciarSesionGoogle() {
 		return
 	}
 	c.Ctx.Output.SetStatus(http.StatusOK)
-	c.Data["json"] = map [string]interface{}{
-		"mensaje":"Inicio de sesion exitoso",
-		"id_usuario":idUsuario.ID,
+	c.Data["json"] = map[string]interface{}{
+		"mensaje":    "Inicio de sesion exitoso",
+		"id_usuario": idUsuario.ID,
 	}
 	c.ServeJSON()
 }

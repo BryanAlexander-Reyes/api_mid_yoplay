@@ -21,7 +21,7 @@ func ValidarTokenGoogle(ctx context.Context, token string)(*models.UsuarioGoogle
 		return nil, errors.New("el token es obligatorio")
 	}
 
-	clientID, err := beego.AppConfig.String("google_client_id")
+	clientID, err := beego.AppConfig.String("googleClientID")
 	if err != nil || clientID == "" {
 		return nil, errors.New("el cliente id de google no esta configurado")
 	}
@@ -47,7 +47,7 @@ func ValidarTokenGoogle(ctx context.Context, token string)(*models.UsuarioGoogle
 		return nil, errors.New("el correo de Google no esta verificado")
 	}
 
-	validarDominio:= strings.HasPrefix(correo, "@gmail.com")
+	validarDominio:= strings.HasSuffix(correo, "@gmail.com")
 	if !validarDominio {
 		return nil, errors.New("el correo no pertenece al dominio de Gmail")
 	}

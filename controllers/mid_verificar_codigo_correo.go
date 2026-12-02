@@ -111,5 +111,4 @@ func (c* VerificarCodigoCorreo) VerificarCodigo(){
  	   "Mensaje": "El codigo de verificacion es invalido",
 	}
 	c.ServeJSON()
-	return;
 }
