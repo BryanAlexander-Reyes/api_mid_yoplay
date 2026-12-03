@@ -377,10 +377,10 @@ if strings.EqualFold(
         return
     }
 
-    if torneo.CantidadGrupos > torneo.CantidadEquipo {
+    if torneo.CantidadEquipo< torneo.CantidadGrupos*2 {
         responder(http.StatusBadRequest, map[string]interface{}{
             "ok":      false,
-            "Mensaje": "La cantidad de grupos no puede superar la cantidad de equipos",
+            "Mensaje": "debe haver como minimo dos equipos por cada grupo",
         })
         return
     }
