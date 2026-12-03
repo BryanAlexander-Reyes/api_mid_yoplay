@@ -51,7 +51,7 @@ func (c *MidLoginGoogleController) IniciarSesionGoogle() {
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 		c.Data["json"] = map[string]string{
 			"codigo": "UsuarioNoEncontrado",
-			"mensaje": "El identificador del usuario no es valido",
+			"mensaje": "EL usuario no se encuentra registrado",
 		}
 		c.ServeJSON()
 		return
@@ -74,6 +74,7 @@ func (c *MidLoginGoogleController) IniciarSesionGoogle() {
 		if err != nil {
 			c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 			c.Data["json"] = map[string]string{
+				"codigo": "VinculacionFallida",
 				"mensaje": "No fue posible vincular la cuenta de GOOGLE",
 			}
 			c.ServeJSON()
