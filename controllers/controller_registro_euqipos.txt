@@ -50,7 +50,9 @@ func solicitudEquipo(metodo, direccion string, datos interface{}) ([]byte, int, 
 
 	solicitud.Header.Set("Content-Type", "application/json")
 
-	cliente := &http.Client{Timeout: 15 * time.Second}
+	cliente := &http.Client{
+		Timeout: 15 * time.Second,
+	}
 
 	respuesta, err := cliente.Do(solicitud)
 	if err != nil {
@@ -73,7 +75,9 @@ func obtenerIDEquipo(contenido []byte) (int, error) {
 		return 0, err
 	}
 
-	for _, clave := range []string{"id_equipo", "IdEquipo", "IDEquipo", "id", "Id", "ID"} {
+	for _, clave := range []string{
+		"id_equipo", "IdEquipo", "IDEquipo", "id", "Id", "ID",
+	} {
 		if valor, existe := datos[clave]; existe {
 			switch numero := valor.(type) {
 			case float64:
@@ -193,31 +197,36 @@ func (c *EquipoMIDController) Post() {
 		"IdTorneo": map[string]interface{}{
 			"Id": equipo.IdTorneo,
 		},
-		"NombreEquipo":     equipo.NombreEquipo,
-		"Categoria":        equipo.Categoria,
-		"Region":           equipo.Region,
+		"NombreEquipo":      equipo.NombreEquipo,
+		"Categoria":         equipo.Categoria,
+		"Region":            equipo.Region,
 		"CantidadJugadores": len(equipo.Integrantes),
 	}
 
-	respuesta, estado, err := solicitudEquipo(http.MethodPost, urlEquipos, datosEquipo)
+	respuestaEquipo, estado, err := solicitudEquipo(
+		http.MethodPost,
+		urlEquipos,
+		datosEquipo,
+	)
+
 	if err != nil || estado < 200 || estado >= 300 {
 		c.Ctx.Output.SetStatus(http.StatusBadGateway)
 		c.Data["json"] = map[string]interface{}{
 			"ok":      false,
 			"mensaje": "No se pudo registrar el equipo en el CRUD",
-			"detalle": string(respuesta),
+			"detalle": string(respuestaEquipo),
 		}
 		c.ServeJSON()
 		return
 	}
 
-	idEquipo, err := obtenerIDEquipo(respuesta)
+	idEquipo, err := obtenerIDEquipo(respuestaEquipo)
 	if err != nil {
 		c.Ctx.Output.SetStatus(http.StatusBadGateway)
 		c.Data["json"] = map[string]interface{}{
 			"ok":      false,
 			"mensaje": "El equipo se creó, pero no se pudo obtener su identificador",
-			"detalle": string(respuesta),
+			"detalle": string(respuestaEquipo),
 		}
 		c.ServeJSON()
 		return
