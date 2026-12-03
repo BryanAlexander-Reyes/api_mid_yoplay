@@ -40,7 +40,10 @@ func (c *MidCorreoRegistroController) EnviarCorreoRegistro() {
 
 	if existe {
 		c.Ctx.Output.SetStatus(http.StatusConflict)
-		c.Data["json"] = map[string]string{"error": "El correo ya existe"}
+		c.Data["json"] = map[string]string{
+			"codigo": "CorreoExistente",
+			"mensaje": "El correo ya existe",
+		}
 		c.ServeJSON()
 		return
 	}
@@ -48,7 +51,7 @@ func (c *MidCorreoRegistroController) EnviarCorreoRegistro() {
 	if err!=nil{
 		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
 		c.Data["json"]=map[string]string{
-			"Mensaje":"No fue posible enviar el código de verficacion",
+			"mensaje":"No fue posible enviar el código de verficacion",
 			"error":err.Error(),
 		}
 		c.ServeJSON()
