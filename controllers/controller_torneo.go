@@ -158,26 +158,35 @@ func torneoObtenerID(respuesta []byte) int {
 }
 
 func torneoFecha(fecha string) (string, error) {
-	fecha = strings.TrimSpace(fecha)
+    fecha = strings.TrimSpace(fecha)
 
-	if fecha == "" {
-		return "", fmt.Errorf("la fecha es obligatoria")
-	}
+    if fecha == "" {
+        return "", fmt.Errorf("la fecha es obligatoria")
+    }
 
-	formatos := []string{
-		time.RFC3339,
-		"2006-01-02",
-		"2006-01-02 15:04:05",
-	}
+    zonaColombia := time.FixedZone("Colombia", -5*60*60)
 
-	for _, formato := range formatos {
-		fechaParseada, err := time.Parse(formato, fecha)
-		if err == nil {
-			return fechaParseada.Format(time.RFC3339), nil
-		}
-	}
+    formatos := []string{
+        time.RFC3339,
+        "2006-01-02",
+        "2006-01-02 15:04:05",
+        "2006-01-02T15:04",
+        "2006-01-02T15:04:05",
+    }
 
-	return "", fmt.Errorf("formato de fecha inválido: %s", fecha)
+    for _, formato := range formatos {
+        fechaParseada, err := time.ParseInLocation(
+            formato,
+            fecha,
+            zonaColombia,
+        )
+
+        if err == nil {
+            return fechaParseada.Format(time.RFC3339), nil
+        }
+    }
+
+    return "", fmt.Errorf("formato de fecha inválido: %s", fecha)
 }
 
 func (c *TorneoController) CrearTorneos() {
