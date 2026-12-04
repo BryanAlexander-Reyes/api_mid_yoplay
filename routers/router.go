@@ -17,6 +17,11 @@ func init() {
 	beego.Router("api/v1/info-torneo/", &controllers.Info_torneo_midController{}, "get:GetAll") // K
 	beego.Router("api/v1/info-torneo/:id", &controllers.Info_torneo_midController{}, "get:GetOne") // K
 	beego.Router("api/v1/info-torneo/:id/generar-encuentros", &controllers.Info_torneo_midController{}, "post:GenerarEncuentros") // K
+	beego.Router("api/v1/encuentro/:id", &controllers.Encuentro_midController{}, "get:GetOne")
+	beego.Router("api/v1/encuentro", &controllers.Encuentro_midController{}, "get:GetAll")
+	beego.Router("api/v1/torneo/:id",&controllers.TorneoController{}, "get:CrearTorneos")
+	beego.Router("api/v1/info-torneo/", &controllers.Info_torneo_midController{}, "get:GetAll")
+	beego.Router("api/v1/info-torneo/:id", &controllers.Info_torneo_midController{}, "get:GetOne")
 	beego.Router("/api/creacion-usuario",&controllers.RegistroController{}, "post:CrearUsuario")
 	beego.Router("/api/enviarcorreoregistro",&controllers.MidCorreoRegistroController{}, "post:EnviarCorreoRegistro")
 	beego.Router("/api/verificarcodigocorreo",&controllers.VerificarCodigoCorreo{}, "post:VerificarCodigo")
@@ -27,4 +32,8 @@ func init() {
 	beego.Router("/api/cambiarcontrasena",&controllers.MidRecuperarContrasenaController{}, "put:CambiarContrasena")
 	beego.Router("/api/v1/usuario/:id", &controllers.Info_usuario_midController{}, "get:GetOne")
 	beego.Router("/api/v1/torneos-inscritos", &controllers.TorneosInscritosMIDController{}, "get:GetAll")
+	beego.Router("/api/v1/usuario/:id", &controllers.Info_usuario_midController{}, "get:GetOne")	
+	beego.Router("/api/login",&controllers.MidLoginController{},"post:IniciarSeSion",)
+	beego.Router("/api/loginGoogle",&controllers.MidLoginGoogleController{},"post:IniciarSesionGoogle",)
+	beego.Router("/api/vincularGoogle",&controllers.MidLoginGoogleController{},"post:VincularGoogle",)
 }
