@@ -25,4 +25,6 @@ func init() {
 	beego.Router("/api/recuperarcontrasena",&controllers.MidRecuperarContrasenaController{}, "post:RecuperarContrasena")
 	beego.Router("/api/cambiarcontrasena",&controllers.MidRecuperarContrasenaController{}, "put:CambiarContrasena")
 	beego.Router("/api/v1/usuario/:id", &controllers.Info_usuario_midController{}, "get:GetOne")
+	beego.Router("/api/tipo_deporte",&controllers.TorneoController{},"get:ConsultarDeportes")
+	beego.Router("/api/tipo_distribucion",&controllers.TorneoController{},"get:ConsultarDistribuciones")
 }
