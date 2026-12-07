@@ -1,4 +1,3 @@
-
 package controllers
 
 import (
@@ -29,7 +28,7 @@ type TorneoEntrada struct {
 	FechaFase          string              `json:"FechaFase"`
 	CantidadEquipo     int                 `json:"CantidadEquipo"`
 	IdTipoDistribucion int                 `json:"IdTipoDistribucion"`
-	CantidadGrupos	   int 				    `json:"CantidadGrupos"`
+	CantidadGrupos     int                 `json:"CantidadGrupos"`
 	Activo             bool                `json:"Activo"`
 	Imagen             *ImagenEntrada      `json:"Imagen"`
 	Premiaciones       []PremiacionEntrada `json:"Premiaciones"`
@@ -42,12 +41,13 @@ type ImagenEntrada struct {
 }
 
 type RespuestaTipoDistribucion struct {
-    Success bool `json:"success"`
-    Status  int  `json:"status"`
-    Data    struct {
-        Id       int    `json:"Id"`
-        Divicion string `json:"Divicion"`
-    } `json:"Data"`
+	Success bool `json:"success"`
+	Status  int  `json:"status"`
+	Data    struct {
+		Id       int    `json:"Id"`
+		Divicion string `json:"Divicion"`
+		Activo   bool   `json:"Activo"`
+	} `json:"Data"`
 }
 
 type PremiacionEntrada struct {
@@ -158,26 +158,35 @@ func torneoObtenerID(respuesta []byte) int {
 }
 
 func torneoFecha(fecha string) (string, error) {
-	fecha = strings.TrimSpace(fecha)
+    fecha = strings.TrimSpace(fecha)
 
-	if fecha == "" {
-		return "", fmt.Errorf("la fecha es obligatoria")
-	}
+    if fecha == "" {
+        return "", fmt.Errorf("la fecha es obligatoria")
+    }
 
-	formatos := []string{
-		time.RFC3339,
-		"2006-01-02",
-		"2006-01-02 15:04:05",
-	}
+    zonaColombia := time.FixedZone("Colombia", -5*60*60)
 
-	for _, formato := range formatos {
-		fechaParseada, err := time.Parse(formato, fecha)
-		if err == nil {
-			return fechaParseada.Format(time.RFC3339), nil
-		}
-	}
+    formatos := []string{
+        time.RFC3339,
+        "2006-01-02",
+        "2006-01-02 15:04:05",
+        "2006-01-02T15:04",
+        "2006-01-02T15:04:05",
+    }
 
-	return "", fmt.Errorf("formato de fecha inválido: %s", fecha)
+    for _, formato := range formatos {
+        fechaParseada, err := time.ParseInLocation(
+            formato,
+            fecha,
+            zonaColombia,
+        )
+
+        if err == nil {
+            return fechaParseada.Format(time.RFC3339), nil
+        }
+    }
+
+    return "", fmt.Errorf("formato de fecha inválido: %s", fecha)
 }
 
 func (c *TorneoController) CrearTorneos() {
@@ -278,7 +287,7 @@ func (c *TorneoController) CrearTorneos() {
 		if premiacion.CantidadPremiacion < 1 {
 			responder(http.StatusBadRequest, map[string]interface{}{
 				"ok":      false,
-				"Mensaje": fmt.Sprintf("La cantidad de la premiación %d no puede ser negativa", i+1),
+				"Mensaje": fmt.Sprintf("La cantidad de la premiación %d debe ser mayor que cero", i+1),
 			})
 			return
 		}
@@ -307,84 +316,126 @@ func (c *TorneoController) CrearTorneos() {
 	inicio, _ := time.Parse(time.RFC3339, fechaInicio)
 	fin, _ := time.Parse(time.RFC3339, fechaFin)
 
-	if fin.Before(inicio) {
+	if !fin.After(inicio) {
 		responder(http.StatusBadRequest, map[string]interface{}{
 			"ok":      false,
-			"Mensaje": "La fecha de finalización no puede ser anterior a la fecha de inicio",
+			"Mensaje": "La fecha de finalización debe ser posterior a la fecha de inicio",
 		})
 		return
 	}
-	urlTiposDistribucion, err := web.AppConfig.String("url_tipos_distribucion")
-if err != nil || strings.TrimSpace(urlTiposDistribucion) == "" {
-    responder(http.StatusInternalServerError, map[string]interface{}{
-        "ok":      false,
-        "Mensaje": "No está configurada la URL del CRUD de tipos de distribución",
-    })
-    return
-}
+	var fechaFase string
+	if strings.TrimSpace(torneo.FechaFase) != "" {
+		fechaFase, err = torneoFecha(torneo.FechaFase)
+		if err != nil {
+			responder(http.StatusBadRequest, map[string]interface{}{
+				"ok":      false,
+				"Mensaje": "La fecha de fase no es válida",
+				"detalle": err.Error(),
+			})
+			return
+		}
+	}
 
-urlTipoDistribucion := strings.TrimRight(
-    strings.TrimSpace(urlTiposDistribucion), "/",
-) + "/" + strconv.Itoa(torneo.IdTipoDistribucion)
+	urlTiposDistribucion, err := web.AppConfig.String("url_tipo_distribucion")
+	if err != nil || strings.TrimSpace(urlTiposDistribucion) == "" {
+		responder(http.StatusInternalServerError, map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "No está configurada la URL del CRUD de tipos de distribución",
+		})
+		return
+	}
 
-respuestaDistribucion, statusDistribucion, err := torneoSolicitud(
-    http.MethodGet,
-    urlTipoDistribucion,
-    nil,
-)
+	urlTipoDistribucion := strings.TrimRight(
+		strings.TrimSpace(urlTiposDistribucion), "/",
+	) + "/" + strconv.Itoa(torneo.IdTipoDistribucion)
 
-if err != nil || statusDistribucion < 200 || statusDistribucion >= 300 {
-    detalle := string(respuestaDistribucion)
-    if err != nil {
-        detalle = err.Error()
-    }
+	respuestaDistribucion, statusDistribucion, err := torneoSolicitud(
+		http.MethodGet,
+		urlTipoDistribucion,
+		nil,
+	)
 
-    responder(http.StatusBadGateway, map[string]interface{}{
-        "ok":      false,
-        "Mensaje": "No se pudo consultar el tipo de distribución en el CRUD",
-        "detalle": detalle,
-    })
-    return
-}
+	if err != nil || statusDistribucion < 200 || statusDistribucion >= 300 {
+		detalle := string(respuestaDistribucion)
+		if err != nil {
+			detalle = err.Error()
+		}
 
-var distribucion RespuestaTipoDistribucion
+		responder(http.StatusBadGateway, map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "No se pudo consultar el tipo de distribución en el CRUD",
+			"detalle": detalle,
+		})
+		return
+	}
 
-if err := json.Unmarshal(respuestaDistribucion, &distribucion); err != nil {
-    responder(http.StatusBadGateway, map[string]interface{}{
-        "ok":      false,
-        "Mensaje": "La respuesta del tipo de distribución no es válida",
-        "detalle": err.Error(),
-    })
-    return
-}
+	var distribucion RespuestaTipoDistribucion
 
-if !distribucion.Success || distribucion.Data.Id != torneo.IdTipoDistribucion {
-    responder(http.StatusBadRequest, map[string]interface{}{
-        "ok":      false,
-        "Mensaje": "El tipo de distribución seleccionado no existe o no es válido",
-    })
-    return
-}
+	if err := json.Unmarshal(respuestaDistribucion, &distribucion); err != nil {
+		responder(http.StatusBadGateway, map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "La respuesta del tipo de distribución no es válida",
+			"detalle": err.Error(),
+		})
+		return
+	}
 
-if strings.EqualFold(
-    strings.TrimSpace(distribucion.Data.Divicion), "grupos",
-) {
-    if torneo.CantidadGrupos <= 2 {
-        responder(http.StatusBadRequest, map[string]interface{}{
-            "ok":      false,
-            "Mensaje": "La cantidad de grupos debe ser mayor a 2",
-        })
-        return
-    }
+	if distribucion.Status != http.StatusOK || !distribucion.Success {
+		responder(http.StatusBadRequest, map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "La distribución solicitada no existe o la consulta es inválida",
+		})
+		return
+	}
 
-    if torneo.CantidadEquipo< torneo.CantidadGrupos*2 {
-        responder(http.StatusBadRequest, map[string]interface{}{
-            "ok":      false,
-            "Mensaje": "debe haver como minimo dos equipos por cada grupo",
-        })
-        return
-    }
-}
+	if distribucion.Data.Id != torneo.IdTipoDistribucion {
+		responder(http.StatusBadGateway, map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "La distribución recibida no corresponde a la solicitada",
+		})
+		return
+	}
+
+	if !distribucion.Data.Activo {
+		responder(http.StatusBadRequest, map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "La distribución seleccionada no está activa",
+		})
+		return
+	}
+
+	tipoDistribucion := strings.ToLower(strings.TrimSpace(distribucion.Data.Divicion))
+
+	if tipoDistribucion == "grupos" {
+		if torneo.CantidadGrupos < 4 || torneo.CantidadGrupos > 8 {
+			responder(http.StatusBadRequest, map[string]interface{}{
+				"ok":      false,
+				"Mensaje": "La cantidad de grupos debe estar entre 4 y 8",
+			})
+			return
+		}
+		if torneo.CantidadEquipo < torneo.CantidadGrupos*2 {
+			responder(http.StatusBadRequest, map[string]interface{}{
+				"ok":      false,
+				"Mensaje": "Debe haber como mínimo dos equipos por cada grupo",
+			})
+			return
+		}
+	} else if tipoDistribucion == "ramas" || tipoDistribucion == "directa" {
+		if torneo.CantidadGrupos != 0 {
+			responder(http.StatusBadRequest, map[string]interface{}{
+				"ok":      false,
+				"Mensaje": "Esta distribución no permite grupos",
+			})
+			return
+		}
+	} else {
+		responder(http.StatusBadRequest, map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "Tipo de distribución no permitido",
+		})
+		return
+	}
 
 	urlImagenes, err := web.AppConfig.String("url_imagenes")
 	if err != nil || strings.TrimSpace(urlImagenes) == "" {
@@ -435,8 +486,6 @@ if strings.EqualFold(
 		datosImagen,
 	)
 
-	
-
 	if err != nil || statusImagen < 200 || statusImagen >= 300 {
 		detalle := string(respuestaImagen)
 		if err != nil {
@@ -462,32 +511,23 @@ if strings.EqualFold(
 	}
 
 	// 2. Crear el torneo con los IDs de las relaciones.
-datosTorneo := map[string]interface{}{
-    "IdTipoDeporte":      torneo.IdTipoDeporte,
-    "NombreTorneo":       torneo.NombreTorneo,
-    "FechaInicio":        fechaInicio,
-    "FechaFin":           fechaFin,
-    "Ubicacion":          torneo.Ubicacion,
-    "Objetivo":            torneo.Objetivo,
-    "IdImagen": map[string]interface{}{
-        "Id": idImagen,
-    },
-    "CantidadEquipo":      torneo.CantidadEquipo,
-    "IdTipoDistribucion":  torneo.IdTipoDistribucion,
-    "CantidadGrupos":      torneo.CantidadGrupos,
-    "Activo":              true,
-}
+	datosTorneo := map[string]interface{}{
+		"IdTipoDeporte": torneo.IdTipoDeporte,
+		"NombreTorneo":  torneo.NombreTorneo,
+		"FechaInicio":   fechaInicio,
+		"FechaFin":      fechaFin,
+		"Ubicacion":     torneo.Ubicacion,
+		"Objetivo":      torneo.Objetivo,
+		"IdImagen": map[string]interface{}{
+			"Id": idImagen,
+		},
+		"CantidadEquipo":     torneo.CantidadEquipo,
+		"IdTipoDistribucion": torneo.IdTipoDistribucion,
+		"CantidadGrupos":     torneo.CantidadGrupos,
+		"Activo":             true,
+	}
 
-	if strings.TrimSpace(torneo.FechaFase) != "" {
-		fechaFase, err := torneoFecha(torneo.FechaFase)
-		if err != nil {
-			responder(http.StatusBadRequest, map[string]interface{}{
-				"ok":      false,
-				"Mensaje": "La fecha de fase no es válida",
-				"detalle": err.Error(),
-			})
-			return
-		}
+	if fechaFase != "" {
 		datosTorneo["FechaFase"] = fechaFase
 	}
 
@@ -524,7 +564,7 @@ datosTorneo := map[string]interface{}{
 	}
 
 	// 4. Crear las premiaciones asociadas al torneo.
-	var idsPremiaciones []int
+	idsPremiaciones := make([]int, 0, len(torneo.Premiaciones))
 	var erroresPremiaciones []map[string]interface{}
 
 	for i, premiacion := range torneo.Premiaciones {
@@ -550,23 +590,29 @@ datosTorneo := map[string]interface{}{
 			}
 
 			erroresPremiaciones = append(erroresPremiaciones, map[string]interface{}{
-				"premiacion": i + 1,
+				"premiacion":  i + 1,
 				"descripcion": premiacion.Descripcion,
-				"detalle":    detalle,
+				"detalle":     detalle,
 			})
 			continue
 		}
 
 		if idPremiacion := torneoObtenerID(respuestaPremiacion); idPremiacion > 0 {
 			idsPremiaciones = append(idsPremiaciones, idPremiacion)
+		} else {
+			erroresPremiaciones = append(erroresPremiaciones, map[string]interface{}{
+				"premiacion":  i + 1,
+				"descripcion": premiacion.Descripcion,
+				"detalle":     "No se pudo confirmar el ID de la premiación; verificar antes de reintentar",
+			})
 		}
 	}
 
-		// 5. Devolver todos los datos creados.
+	// 5. Devolver todos los datos creados.
 	if len(erroresPremiaciones) > 0 {
 		responder(http.StatusMultiStatus, map[string]interface{}{
 			"ok":                   false,
-			"Mensaje":              "El torneo y la imagen se crearon, pero algunas premiaciones fallaron",
+			"Mensaje":              "El torneo y la imagen se crearon, pero algunas premiaciones fallaron o no pudieron confirmarse",
 			"torneo":               json.RawMessage(respuestaTorneo),
 			"imagen":               json.RawMessage(respuestaImagen),
 			"ids_premiaciones":     idsPremiaciones,
@@ -587,10 +633,85 @@ datosTorneo := map[string]interface{}{
 	}
 
 	responder(http.StatusCreated, map[string]interface{}{
-		"ok":      true,
-		"Mensaje": "Torneo, imagen y premiaciones creados correctamente",
-		"torneo":  datosTorneoCompleto,
-		"imagen":  datosImagenCompleta,
+		"ok":           true,
+		"Mensaje":      "Torneo, imagen y premiaciones creados correctamente",
+		"torneo":       datosTorneoCompleto,
+		"imagen":       datosImagenCompleta,
 		"premiaciones": idsPremiaciones,
 	})
+}
+func (c *TorneoController) consultarCatalogo(clave string) {
+	url, err := web.AppConfig.String(clave)
+
+	if err != nil || strings.TrimSpace(url) == "" {
+		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
+		c.Data["json"] = map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "La URL del CRUD no está configurada",
+		}
+		c.ServeJSON()
+		return
+	}
+
+	respuesta, status, err := torneoSolicitud(
+		http.MethodGet,
+		strings.TrimSpace(url),
+		nil,
+	)
+
+	if err != nil || status < 200 || status >= 300 {
+		c.Ctx.Output.SetStatus(http.StatusBadGateway)
+		c.Data["json"] = map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "Falló la consulta al CRUD",
+		}
+		c.ServeJSON()
+		return
+	}
+
+	var datos struct {
+		Status int               `json:"status"`
+		Data   []json.RawMessage `json:"Data"`
+	}
+
+	if err := json.Unmarshal(respuesta, &datos); err != nil {
+		c.Ctx.Output.SetStatus(http.StatusBadGateway)
+		c.Data["json"] = map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "La respuesta del CRUD no es válida",
+		}
+		c.ServeJSON()
+		return
+	}
+
+	if datos.Status != 200 {
+		c.Ctx.Output.SetStatus(http.StatusBadGateway)
+		c.Data["json"] = map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "El CRUD rechazó la consulta",
+		}
+		c.ServeJSON()
+		return
+	}
+
+	if datos.Data == nil {
+		datos.Data = []json.RawMessage{}
+	}
+
+	c.Ctx.Output.SetStatus(http.StatusOK)
+	c.Data["json"] = map[string]interface{}{
+		"ok":      true,
+		"Mensaje": "Consulta exitosa",
+		"Data":    datos.Data,
+	}
+
+	c.ServeJSON()
+
+}
+func (c *TorneoController) ConsultarDeportes() {
+	c.consultarCatalogo("url_tipo_deporte")
+}
+
+func (c *TorneoController) ConsultarDistribuciones() {
+	c.consultarCatalogo("url_tipo_distribucion")
 }

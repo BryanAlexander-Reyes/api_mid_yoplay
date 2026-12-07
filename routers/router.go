@@ -28,4 +28,6 @@ func init() {
 	beego.Router("/api/login",&controllers.MidLoginController{},"post:IniciarSeSion",)
 	beego.Router("/api/loginGoogle",&controllers.MidLoginGoogleController{},"post:IniciarSesionGoogle",)
 	beego.Router("/api/vincularGoogle",&controllers.MidLoginGoogleController{},"post:VincularGoogle",)
+	beego.Router("/api/tipo_deporte",&controllers.TorneoController{},"get:ConsultarDeportes")
+	beego.Router("/api/tipo_distribucion",&controllers.TorneoController{},"get:ConsultarDistribuciones")
 }
