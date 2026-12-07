@@ -56,7 +56,7 @@ type RegistroResponse struct {
 type UsuarioCRUDResponse struct {
     Succes bool    `json:"succes"`
     Status int     `json:"status"`
-    Mensaje string `json:"Mensaje"`
+    Mensaje string `json:"Messaje"`
     Data   Usuario `json:"Data"`
 	ID		Contrasena `json:"id"`
 }
