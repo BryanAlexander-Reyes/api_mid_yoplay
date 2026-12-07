@@ -25,6 +25,7 @@ type Info_torneo_midController struct {
 // Se completarán al conectar las consultas reales del repositorio.
 type TorneoInfo struct {
 	ID                int               `json:"Id"`
+	IdUsuario         int               `json:"IdUsuario"`
 	Deporte           int               `json:"IdTipoDeporte"`
 	Nombre            string            `json:"NombreTorneo"`
 	Objetivo          string            `json:"Objetivo"`
@@ -88,9 +89,9 @@ type TorneoEncuentroCRUD struct {
 	IDTorneo         int       `json:"IdTorneo"`
 	Fase             string    `json:"FaseTorneo"`
 	IDEquipo1        int       `json:"IdEquipo1"`
-	ResultadoEquipo1 string    `json:"ResultadoEquipo1"`
+	ResultadoEquipo1 *string   `json:"ResultadoEquipo1"`
 	IDEquipo2        int       `json:"IdEquipo2"`
-	ResultadoEquipo2 string    `json:"ResultadoEquipo2"`
+	ResultadoEquipo2 *string   `json:"ResultadoEquipo2"`
 }
 
 type TorneoGrupoEncuentroCRUD struct {
@@ -104,16 +105,16 @@ type TorneoEquipoDetalle struct {
 }
 
 type TorneoEncuentroDetalle struct {
-	ID               int    `json:"Id"`
-	IDGrupo          int    `json:"IdGrupo,omitempty"`
-	NombreGrupo      string `json:"Grupo,omitempty"`
-	Fase             string `json:"FaseTorneo"`
-	Fecha            string `json:"Fecha"`
-	Hora             string `json:"Hora"`
-	NombreEquipo1    string `json:"NombreEquipo1"`
-	ResultadoEquipo1 string `json:"ResultadoEquipo1"`
-	NombreEquipo2    string `json:"NombreEquipo2"`
-	ResultadoEquipo2 string `json:"ResultadoEquipo2"`
+	ID               int     `json:"Id"`
+	IDGrupo          int     `json:"IdGrupo,omitempty"`
+	NombreGrupo      string  `json:"Grupo,omitempty"`
+	Fase             string  `json:"FaseTorneo"`
+	Fecha            string  `json:"Fecha"`
+	Hora             string  `json:"Hora"`
+	NombreEquipo1    string  `json:"NombreEquipo1"`
+	ResultadoEquipo1 *string `json:"ResultadoEquipo1"`
+	NombreEquipo2    string  `json:"NombreEquipo2"`
+	ResultadoEquipo2 *string `json:"ResultadoEquipo2"`
 }
 
 type TorneoGrupoDetalle struct {
@@ -124,6 +125,7 @@ type TorneoGrupoDetalle struct {
 }
 
 type RespuestaDetalleTorneo struct {
+	ID           int                      `json:"Id"`
 	NombreTorneo string                   `json:"NombreTorneo"`
 	Imagen       string                   `json:"Imagen"`
 	Ubicacion    string                   `json:"Ubicacion"`
@@ -163,6 +165,8 @@ type RespuestaInfoTorneo struct {
 }
 
 type RespuestaTournaments struct {
+	ID                int    `json:"Id"`
+	IdUsuario         int    `json:"IdUsuario"`
 	NombreDeporte     string `json:"NombreDeporte"`
 	NombreTorneo      string `json:"NombreTorneo"`
 	Imagen            string `json:"Imagen"`
@@ -177,15 +181,6 @@ type Deporte struct {
 	NombreDeporte string `json:"NombreDeporte"`
 }
 
-// Servicio de distribución configurado durante el inicio del MID.
-var distribucionService *services.DistribucionService
-
-func ConfigurarDistribucionService(
-	service *services.DistribucionService,
-) {
-	distribucionService = service
-}
-
 // URLMapping ...
 func (c *Info_torneo_midController) URLMapping() {
 	c.Mapping("Post", c.Post)
@@ -193,7 +188,6 @@ func (c *Info_torneo_midController) URLMapping() {
 	c.Mapping("GetAll", c.GetAll)
 	c.Mapping("Put", c.Put)
 	c.Mapping("Delete", c.Delete)
-	c.Mapping("GenerarDistribucion", c.GenerarDistribucion)
 }
 
 // Post ...
@@ -252,8 +246,12 @@ func (c *Info_torneo_midController) GetOne() {
 		return
 	}
 
-	var gruposCRUD []TorneoGrupoCRUD
-	if err := consultarCRUD(ctx, "http://localhost:8082/v1/grupo", &gruposCRUD); err != nil {
+	urlGrupos := fmt.Sprintf(
+		"http://localhost:8082/v1/grupo?query=IdTorneo:%d&limit=1000",
+		id,
+	)
+	gruposCRUD, err := consultarListaCRUD[TorneoGrupoCRUD](ctx, urlGrupos)
+	if err != nil {
 		responderErrorConsulta(c, "No fue posible consultar los grupos.", err)
 		return
 	}
@@ -281,9 +279,22 @@ func (c *Info_torneo_midController) GetOne() {
 	}
 
 	var relacionesEquipo []TorneoGrupoEquipoCRUD
-	if err := consultarCRUD(ctx, "http://localhost:8082/v1/grupo_equipo", &relacionesEquipo); err != nil {
-		responderErrorConsulta(c, "No fue posible consultar los equipos de los grupos.", err)
-		return
+	const limiteRelacionesEquipo int64 = 100
+	for offset := int64(0); ; offset += limiteRelacionesEquipo {
+		var paginaRelaciones []TorneoGrupoEquipoCRUD
+		urlRelaciones := fmt.Sprintf(
+			"http://localhost:8082/v1/grupo_equipo?limit=%d&offset=%d",
+			limiteRelacionesEquipo,
+			offset,
+		)
+		if err := consultarCRUD(ctx, urlRelaciones, &paginaRelaciones); err != nil {
+			responderErrorConsulta(c, "No fue posible consultar los equipos de los grupos.", err)
+			return
+		}
+		relacionesEquipo = append(relacionesEquipo, paginaRelaciones...)
+		if int64(len(paginaRelaciones)) < limiteRelacionesEquipo {
+			break
+		}
 	}
 
 	equipoService := services.NewEquipoService("http://localhost:8081/v1/equipo")
@@ -318,9 +329,22 @@ func (c *Info_torneo_midController) GetOne() {
 	}
 
 	var relacionesEncuentro []TorneoGrupoEncuentroCRUD
-	if err := consultarCRUD(ctx, "http://localhost:8082/v1/grupo_encuentro", &relacionesEncuentro); err != nil {
-		responderErrorConsulta(c, "No fue posible consultar los encuentros del torneo.", err)
-		return
+	const limiteRelacionesEncuentro int64 = 100
+	for offset := int64(0); ; offset += limiteRelacionesEncuentro {
+		var paginaRelaciones []TorneoGrupoEncuentroCRUD
+		urlRelaciones := fmt.Sprintf(
+			"http://localhost:8082/v1/grupo_encuentro?limit=%d&offset=%d",
+			limiteRelacionesEncuentro,
+			offset,
+		)
+		if err := consultarCRUD(ctx, urlRelaciones, &paginaRelaciones); err != nil {
+			responderErrorConsulta(c, "No fue posible consultar los encuentros del torneo.", err)
+			return
+		}
+		relacionesEncuentro = append(relacionesEncuentro, paginaRelaciones...)
+		if int64(len(paginaRelaciones)) < limiteRelacionesEncuentro {
+			break
+		}
 	}
 
 	encuentros := make([]TorneoEncuentroDetalle, 0)
@@ -390,6 +414,7 @@ func (c *Info_torneo_midController) GetOne() {
 	estado := estadoTorneo(fechaInicio, fechaFin, time.Now())
 
 	respuesta := RespuestaDetalleTorneo{
+		ID:           torneo.ID,
 		NombreTorneo: torneo.Nombre,
 		Imagen:       urlImagen,
 		Ubicacion:    torneo.Lugar,
@@ -450,24 +475,9 @@ func consultarImagenPorID(ctx context.Context, id int, baseURL string) (string, 
 }
 
 func consultarCRUD(ctx context.Context, url string, destino interface{}) error {
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	body, err := consultarRespuestaCRUD(ctx, url)
 	if err != nil {
-		return fmt.Errorf("no fue posible preparar la consulta: %w", err)
-	}
-
-	client := &http.Client{Timeout: 5 * time.Second}
-	response, err := client.Do(request)
-	if err != nil {
-		return fmt.Errorf("falló el GET a %s: %w", url, err)
-	}
-	defer response.Body.Close()
-
-	body, err := io.ReadAll(response.Body)
-	if err != nil {
-		return fmt.Errorf("no fue posible leer la respuesta de %s: %w", url, err)
-	}
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("el CRUD de %s respondió con estado %d: %s", url, response.StatusCode, strings.TrimSpace(string(body)))
+		return err
 	}
 
 	var envoltura struct {
@@ -484,6 +494,91 @@ func consultarCRUD(ctx context.Context, url string, destino interface{}) error {
 		return fmt.Errorf("respuesta JSON inválida de %s: %w", url, err)
 	}
 	return nil
+}
+
+func consultarListaCRUD[T any](ctx context.Context, url string) ([]T, error) {
+	body, err := consultarRespuestaCRUD(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	resultado, err := decodeListResponse[T](body)
+	if err != nil {
+		return nil, fmt.Errorf("respuesta JSON inválida de %s: %w", url, err)
+	}
+	return resultado, nil
+}
+
+func consultarRespuestaCRUD(ctx context.Context, url string) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, fmt.Errorf("no fue posible preparar la consulta: %w", err)
+	}
+
+	client := &http.Client{Timeout: 5 * time.Second}
+	response, err := client.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("falló el GET a %s: %w", url, err)
+	}
+	defer response.Body.Close()
+
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, fmt.Errorf("no fue posible leer la respuesta de %s: %w", url, err)
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("el CRUD de %s respondió con estado %d: %s", url, response.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return body, nil
+}
+
+func decodeListResponse[T any](body []byte) ([]T, error) {
+	var errorCRUD struct {
+		Status  int    `json:"status"`
+		Success *bool  `json:"success"`
+		Succes  *bool  `json:"succes"`
+		Message string `json:"message"`
+		Messaje string `json:"Messaje"`
+	}
+	if err := json.Unmarshal(body, &errorCRUD); err == nil {
+		mensaje := strings.ToUpper(errorCRUD.Message + " " + errorCRUD.Messaje)
+		if errorCRUD.Status == http.StatusBadRequest &&
+			strings.Contains(mensaje, "ERROR EN EL SERVICIO GETONE") &&
+			strings.Contains(mensaje, "NO EXISTE NINGUN REGISTRO") {
+			return []T{}, nil
+		}
+		if errorCRUD.Status >= http.StatusBadRequest ||
+			(errorCRUD.Success != nil && !*errorCRUD.Success) ||
+			(errorCRUD.Succes != nil && !*errorCRUD.Succes) {
+			if errorCRUD.Message == "" {
+				errorCRUD.Message = errorCRUD.Messaje
+			}
+			return nil, fmt.Errorf("el CRUD rechazó la consulta con estado %d: %s", errorCRUD.Status, errorCRUD.Message)
+		}
+	}
+
+	var encoded string
+	if err := json.Unmarshal(body, &encoded); err == nil {
+		body = []byte(encoded)
+	}
+
+	var items []T
+	if err := json.Unmarshal(body, &items); err == nil {
+		return items, nil
+	}
+
+	var respuesta struct {
+		Data json.RawMessage `json:"Data"`
+	}
+	if err := json.Unmarshal(body, &respuesta); err != nil {
+		return nil, err
+	}
+	if len(respuesta.Data) == 0 || string(respuesta.Data) == "null" {
+		return nil, nil
+	}
+	if err := json.Unmarshal(respuesta.Data, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 func responderErrorConsulta(c *Info_torneo_midController, mensaje string, err error) {
@@ -549,76 +644,6 @@ func formatearRangoFechas(inicio, fin time.Time) string {
 	)
 }
 
-// GenerarDistribucion solicita la generación manual de la distribución.
-// @router /:id/distribucion [post]
-func (c *Info_torneo_midController) GenerarDistribucion() {
-	// 1. Validar el ID del torneo.
-	idTorneo, err := strconv.Atoi(c.Ctx.Input.Param(":id"))
-	if err != nil || idTorneo <= 0 {
-		c.Ctx.Output.SetStatus(http.StatusBadRequest)
-		c.Data["json"] = map[string]interface{}{
-			"estado_distribucion": string(services.ConError),
-			"mensaje":             "El ID del torneo debe ser un entero positivo",
-		}
-		c.ServeJSON()
-		return
-	}
-
-	// 2. Verificar que el servicio esté configurado.
-	if distribucionService == nil {
-		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
-		c.Data["json"] = map[string]interface{}{
-			"id_torneo":           idTorneo,
-			"estado_distribucion": string(services.ConError),
-			"mensaje":             "El servicio de distribución no está configurado",
-		}
-		c.ServeJSON()
-		return
-	}
-
-	// 3. Ejecutar el servicio de negocio.
-	resultado, err := distribucionService.Generar(
-		c.Ctx.Request.Context(),
-		idTorneo,
-	)
-
-	// 4. Traducir errores a respuestas HTTP.
-	if err != nil {
-		status := http.StatusInternalServerError
-		mensaje := err.Error()
-
-		switch {
-		case strings.Contains(mensaje, "debe ser mayor que cero"):
-			status = http.StatusBadRequest
-
-		case strings.Contains(mensaje, "no existe"):
-			status = http.StatusNotFound
-
-		case strings.Contains(mensaje, "se necesitan al menos"):
-			status = http.StatusUnprocessableEntity
-		}
-
-		c.Ctx.Output.SetStatus(status)
-		c.Data["json"] = map[string]interface{}{
-			"id_torneo":           idTorneo,
-			"estado_distribucion": string(services.ConError),
-			"mensaje":             mensaje,
-		}
-		c.ServeJSON()
-		return
-	}
-
-	// 5. Si ya está en proceso, responder conflicto.
-	if resultado.Estado == services.EnProceso {
-		c.Ctx.Output.SetStatus(http.StatusConflict)
-	} else {
-		c.Ctx.Output.SetStatus(http.StatusOK)
-	}
-
-	c.Data["json"] = resultado
-	c.ServeJSON()
-}
-
 // GetAll ...
 // @router / [get]
 func (c *Info_torneo_midController) GetAll() {
@@ -655,21 +680,15 @@ func (c *Info_torneo_midController) GetAll() {
 		return
 	}
 
-	var torneos []TorneoInfo
-	if err = json.Unmarshal(bodyTorneos, &torneos); err != nil {
-		var respuesta struct {
-			Data []TorneoInfo `json:"Data"`
+	torneos, err := decodeListResponse[TorneoInfo](bodyTorneos)
+	if err != nil {
+		c.Ctx.Output.SetStatus(http.StatusBadGateway)
+		c.Data["json"] = map[string]interface{}{
+			"Error":   "Respuesta JSON inválida del API de torneos.",
+			"Detalle": err.Error(),
 		}
-		if envelopeErr := json.Unmarshal(bodyTorneos, &respuesta); envelopeErr != nil {
-			c.Ctx.Output.SetStatus(http.StatusBadGateway)
-			c.Data["json"] = map[string]interface{}{
-				"Error":   "Respuesta JSON inválida del API de torneos.",
-				"Detalle": envelopeErr.Error(),
-			}
-			c.ServeJSON()
-			return
-		}
-		torneos = respuesta.Data
+		c.ServeJSON()
+		return
 	}
 
 	responseDeportes, err := http.Get("http://localhost:8083/v1/tipo_deporte")
@@ -705,21 +724,15 @@ func (c *Info_torneo_midController) GetAll() {
 		return
 	}
 
-	var deportes []Deporte
-	if err = json.Unmarshal(bodyDeportes, &deportes); err != nil {
-		var respuesta struct {
-			Data []Deporte `json:"Data"`
+	deportes, err := decodeListResponse[Deporte](bodyDeportes)
+	if err != nil {
+		c.Ctx.Output.SetStatus(http.StatusBadGateway)
+		c.Data["json"] = map[string]interface{}{
+			"Error":   "Respuesta JSON inválida del API de tipos de deporte.",
+			"Detalle": err.Error(),
 		}
-		if envelopeErr := json.Unmarshal(bodyDeportes, &respuesta); envelopeErr != nil {
-			c.Ctx.Output.SetStatus(http.StatusBadGateway)
-			c.Data["json"] = map[string]interface{}{
-				"Error":   "Respuesta JSON inválida del API de tipos de deporte.",
-				"Detalle": envelopeErr.Error(),
-			}
-			c.ServeJSON()
-			return
-		}
-		deportes = respuesta.Data
+		c.ServeJSON()
+		return
 	}
 
 	deportesPorID := make(map[int]string, len(deportes))
@@ -846,6 +859,8 @@ func (c *Info_torneo_midController) GetAll() {
 		}
 
 		resultado = append(resultado, RespuestaTournaments{
+			ID:                torneo.ID,
+			IdUsuario:         torneo.IdUsuario,
 			NombreDeporte:     nombreDeporte,
 			NombreTorneo:      torneo.Nombre,
 			Imagen:            urlImagen,
