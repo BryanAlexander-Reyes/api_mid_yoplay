@@ -1,4 +1,3 @@
-
 package services
 
 import (
@@ -68,7 +67,10 @@ func (s *EquipoService) ConsultarPorID(id int) (Equipo, error) {
 
 	// Intentar leer una respuesta que contenga el campo Data.
 	var envoltura struct {
-		Data json.RawMessage `json:"Data"`
+		Data    json.RawMessage `json:"Data"`
+		Message string          `json:"message"`
+		Status  int             `json:"status"`
+		Success *bool           `json:"success"`
 	}
 
 	if err := json.Unmarshal(body, &envoltura); err != nil {
@@ -79,17 +81,31 @@ func (s *EquipoService) ConsultarPorID(id int) (Equipo, error) {
 
 	var equipo Equipo
 
-	// Aceptar tanto {"Data": {...}} como un objeto directo.
 	if len(envoltura.Data) > 0 &&
 		string(envoltura.Data) != "null" {
 		err = json.Unmarshal(envoltura.Data, &equipo)
 	} else {
+		if envoltura.Status >= http.StatusBadRequest ||
+			(envoltura.Success != nil && !*envoltura.Success) {
+			return Equipo{}, fmt.Errorf(
+				"la CRUD de equipos rechazó el ID %d: estado %d, mensaje: %s",
+				id,
+				envoltura.Status,
+				envoltura.Message,
+			)
+		}
 		err = json.Unmarshal(body, &equipo)
 	}
 
 	if err != nil {
 		return Equipo{}, fmt.Errorf(
 			"error al decodificar el equipo %d: %w", id, err,
+		)
+	}
+	if equipo.Id <= 0 {
+		return Equipo{}, fmt.Errorf(
+			"la CRUD de equipos no devolvió un equipo válido para el ID %d",
+			id,
 		)
 	}
 

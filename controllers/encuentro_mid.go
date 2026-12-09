@@ -30,9 +30,9 @@ type Encuentro struct {
 
 type RespuestaEncuentro struct {
 	Data    *Encuentro `json:"Data"`
-	Messaje string    `json:"Messaje"`
-	Status  int       `json:"status"`
-	Succes  bool      `json:"succes"`
+	Messaje string     `json:"Messaje"`
+	Status  int        `json:"status"`
+	Succes  bool       `json:"succes"`
 }
 
 type RespuestaEncuentros struct {
@@ -78,14 +78,13 @@ func (c *Encuentro_midController) Post() {
 // @Failure 502 Error al consultar las APIs
 // @router /:id [get]
 func (c *Encuentro_midController) GetOne() {
-	// Obtener y validar el ID.
 	idString := c.Ctx.Input.Param(":id")
 
 	id, err := strconv.Atoi(idString)
-	if err != nil {
+	if err != nil || id <= 0 {
 		c.Ctx.ResponseWriter.WriteHeader(http.StatusBadRequest)
 		c.Data["json"] = map[string]interface{}{
-			"Error": "El ID del encuentro debe ser numérico.",
+			"Error": "El ID del encuentro debe ser un entero positivo.",
 		}
 		c.ServeJSON()
 		return
@@ -128,8 +127,6 @@ func (c *Encuentro_midController) GetOne() {
 		return
 	}
 
-	// La CRUD devuelve el encuentro como un objeto JSON directo.
-	
 	var encuentro Encuentro
 
 	var envoltura struct {
@@ -175,18 +172,8 @@ func (c *Encuentro_midController) GetOne() {
 	if encuentro.IdEquipo1 == 0 || encuentro.IdEquipo2 == 0 {
 		c.Ctx.ResponseWriter.WriteHeader(http.StatusBadGateway)
 		c.Data["json"] = map[string]interface{}{
-			"Error": "El encuentro no contiene los identificadores de ambos equipos.",
+			"Error":         "El encuentro no contiene los identificadores de ambos equipos.",
 			"RespuestaCRUD": string(bodyEncuentro),
-		}
-		c.ServeJSON()
-		return
-	}
-
-	err = json.Unmarshal(bodyEncuentro, &encuentro)
-	if err != nil {
-		c.Ctx.ResponseWriter.WriteHeader(http.StatusBadGateway)
-		c.Data["json"] = map[string]interface{}{
-			"Error": "Respuesta JSON inválida por parte del API de encuentros.",
 		}
 		c.ServeJSON()
 		return
@@ -202,7 +189,9 @@ func (c *Encuentro_midController) GetOne() {
 	if err != nil {
 		c.Ctx.ResponseWriter.WriteHeader(http.StatusBadGateway)
 		c.Data["json"] = map[string]interface{}{
-			"Error": "Error al consultar el equipo 1.",
+			"Error":    "Error al consultar el equipo 1.",
+			"IdEquipo": encuentro.IdEquipo1,
+			"Detalle":  err.Error(),
 		}
 		c.ServeJSON()
 		return
@@ -213,7 +202,9 @@ func (c *Encuentro_midController) GetOne() {
 	if err != nil {
 		c.Ctx.ResponseWriter.WriteHeader(http.StatusBadGateway)
 		c.Data["json"] = map[string]interface{}{
-			"Error": "Error al consultar el equipo 2.",
+			"Error":    "Error al consultar el equipo 2.",
+			"IdEquipo": encuentro.IdEquipo2,
+			"Detalle":  err.Error(),
 		}
 		c.ServeJSON()
 		return
@@ -307,7 +298,7 @@ func (c *Encuentro_midController) GetAll() {
 		if err != nil {
 			c.Ctx.ResponseWriter.WriteHeader(http.StatusBadGateway)
 			c.Data["json"] = map[string]interface{}{
-				"Error":      "Error al consultar el equipo 1.",
+				"Error":       "Error al consultar el equipo 1.",
 				"IdEncuentro": encuentro.Id,
 				"IdEquipo":    encuentro.IdEquipo1,
 				"Detalle":     err.Error(),

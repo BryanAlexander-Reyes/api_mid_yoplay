@@ -14,6 +14,7 @@ import (
 )
 
 type usuarioCRUD struct {
+	ID              int    `json:"Id"`
 	Nombre          string `json:"Nombre"`
 	Apellido        string `json:"Apellido"`
 	Email           string `json:"Email"`
@@ -74,9 +75,20 @@ func (c *Info_usuario_midController) GetOne() {
 		return
 	}
 
-	var usuario usuarioCRUD
-	if err := decodeCRUDData(userBody, &usuario); err != nil {
+	usuario, apiStatus, apiMessage, err := decodeUsuarioResponse(userBody)
+	if err != nil {
 		c.writeError(http.StatusBadGateway, "El servicio de usuarios devolvió una respuesta inválida.")
+		return
+	}
+	if apiStatus != 0 {
+		if apiMessage == "" {
+			apiMessage = "El servicio de usuarios rechazó la consulta."
+		}
+		c.writeError(apiStatus, apiMessage)
+		return
+	}
+	if usuario.ID <= 0 {
+		c.writeError(http.StatusNotFound, "No se encontró un usuario con ese ID.")
 		return
 	}
 
@@ -95,11 +107,9 @@ func (c *Info_usuario_midController) GetOne() {
 			usuario.Email,
 			c.Ctx.Request,
 		)
-		if err != nil {
-			c.writeError(http.StatusBadGateway, "No fue posible consultar el equipo vinculado al usuario.")
-			return
-		}
-		if equipo != "" {
+		// El perfil del usuario sigue siendo válido aunque el servicio opcional
+		// de integrantes no esté disponible o no tenga registros.
+		if err == nil && equipo != "" {
 			nombreEquipo = equipo
 		}
 	}
@@ -197,6 +207,50 @@ func decodeCRUDData(body []byte, destination interface{}) error {
 		return json.Unmarshal(wrapper.Data, destination)
 	}
 	return json.Unmarshal(body, destination)
+}
+
+func decodeUsuarioResponse(body []byte) (usuarioCRUD, int, string, error) {
+	var response struct {
+		Data    json.RawMessage `json:"Data"`
+		Message string          `json:"message"`
+		Mensaje string          `json:"Mensaje"`
+		Messaje string          `json:"Messaje"`
+		Status  int             `json:"status"`
+		Success *bool           `json:"success"`
+		Succes  *bool           `json:"succes"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		return usuarioCRUD{}, 0, "", err
+	}
+
+	message := response.Message
+	if message == "" {
+		message = response.Mensaje
+	}
+	if message == "" {
+		message = response.Messaje
+	}
+
+	failed := response.Status >= http.StatusBadRequest
+	if response.Success != nil && !*response.Success {
+		failed = true
+	}
+	if response.Succes != nil && !*response.Succes {
+		failed = true
+	}
+	if failed {
+		status := response.Status
+		if status < http.StatusBadRequest || status >= 600 {
+			status = http.StatusBadGateway
+		}
+		return usuarioCRUD{}, status, message, nil
+	}
+
+	var usuario usuarioCRUD
+	if err := decodeCRUDData(body, &usuario); err != nil {
+		return usuarioCRUD{}, 0, "", err
+	}
+	return usuario, 0, "", nil
 }
 
 func (c *Info_usuario_midController) writeError(status int, message string) {
