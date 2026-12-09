@@ -1,4 +1,3 @@
-
 package controllers
 
 import (
@@ -7,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -16,12 +16,14 @@ import (
 type Integrante struct {
 	Nombre   string `json:"nombre"`
 	Posicion string `json:"posicion"`
+	Numero   string `json:"numero"`
 	Correo   string `json:"correo"`
 	Telefono string `json:"telefono"`
 }
 
 type Equipos struct {
 	IdTorneo     int          `json:"id_torneo"`
+	IdUsuario    int          `json:"id_usuario"`
 	NombreEquipo string       `json:"nombre_equipo"`
 	Categoria    string       `json:"categoria"`
 	Region       string       `json:"region"`
@@ -134,6 +136,16 @@ func (c *EquipoMIDController) Post() {
 		return
 	}
 
+	if equipo.IdUsuario <= 0 {
+		c.Ctx.Output.SetStatus(http.StatusBadRequest)
+		c.Data["json"] = map[string]interface{}{
+			"ok":      false,
+			"mensaje": "El identificador del usuario no es válido",
+		}
+		c.ServeJSON()
+		return
+	}
+
 	if equipo.NombreEquipo == "" || equipo.Region == "" {
 		c.Ctx.Output.SetStatus(http.StatusBadRequest)
 		c.Data["json"] = map[string]interface{}{
@@ -157,10 +169,11 @@ func (c *EquipoMIDController) Post() {
 	for i := range equipo.Integrantes {
 		equipo.Integrantes[i].Nombre = strings.TrimSpace(equipo.Integrantes[i].Nombre)
 		equipo.Integrantes[i].Posicion = strings.TrimSpace(equipo.Integrantes[i].Posicion)
+		equipo.Integrantes[i].Numero = strings.TrimSpace(equipo.Integrantes[i].Numero)
 		equipo.Integrantes[i].Correo = strings.TrimSpace(equipo.Integrantes[i].Correo)
 		equipo.Integrantes[i].Telefono = strings.TrimSpace(equipo.Integrantes[i].Telefono)
 
-		if equipo.Integrantes[i].Nombre == "" || equipo.Integrantes[i].Posicion == "" {
+		if equipo.Integrantes[i].Nombre == "" || equipo.Integrantes[i].Posicion == "" || !regexp.MustCompile(`^[0-9]{1,3}$`).MatchString(equipo.Integrantes[i].Numero) {
 			c.Ctx.Output.SetStatus(http.StatusBadRequest)
 			c.Data["json"] = map[string]interface{}{
 				"ok":      false,
@@ -197,10 +210,12 @@ func (c *EquipoMIDController) Post() {
 		"IdTorneo": map[string]interface{}{
 			"Id": equipo.IdTorneo,
 		},
+		"IdUsuario":         equipo.IdUsuario,
 		"NombreEquipo":      equipo.NombreEquipo,
 		"Categoria":         equipo.Categoria,
 		"Region":            equipo.Region,
 		"CantidadJugadores": len(equipo.Integrantes),
+		"Activo":            true,
 	}
 
 	respuestaEquipo, estado, err := solicitudEquipo(
@@ -241,9 +256,16 @@ func (c *EquipoMIDController) Post() {
 			},
 			"Nombre":   integrante.Nombre,
 			"Posicion": integrante.Posicion,
-			"Correo":   integrante.Correo,
-			"Telefono": integrante.Telefono,
+			"Numero":   integrante.Numero,
 			"Activo":   true,
+		}
+		// Campos opcionales
+		if integrante.Correo != "" {
+			datosIntegrante["Correo"] = integrante.Correo
+		}
+
+		if integrante.Telefono != "" {
+			datosIntegrante["Telefono"] = integrante.Telefono
 		}
 
 		respuestaIntegrante, estado, err := solicitudEquipo(
@@ -253,6 +275,30 @@ func (c *EquipoMIDController) Post() {
 		)
 
 		if err != nil || estado < 200 || estado >= 300 {
+			urlEliminarEquipo := fmt.Sprintf(
+				"%s/%d",
+				strings.TrimRight(urlEquipos, "/"),
+				idEquipo,
+			)
+			_, estadoEliminar, errEliminar := solicitudEquipo(
+				http.MethodDelete,
+				urlEliminarEquipo,
+				nil,
+			)
+			if errEliminar != nil ||
+				estadoEliminar < 200 ||
+				estadoEliminar >= 300 {
+
+				c.Ctx.Output.SetStatus(http.StatusInternalServerError)
+				c.Data["json"] = map[string]interface{}{
+					"ok":        false,
+					"mensaje":   "No fue posible completar ni revertir el registro del equipo",
+					"codigo":    "ErrorRollback",
+					"id_equipo": idEquipo,
+				}
+				c.ServeJSON()
+				return
+			}
 			c.Ctx.Output.SetStatus(http.StatusBadGateway)
 			c.Data["json"] = map[string]interface{}{
 				"ok":        false,
@@ -279,6 +325,7 @@ func (c *EquipoMIDController) Post() {
 		"equipo": map[string]interface{}{
 			"id_equipo":          idEquipo,
 			"id_torneo":          equipo.IdTorneo,
+			"id_usuario":         equipo.IdUsuario,
 			"nombre_equipo":      equipo.NombreEquipo,
 			"categoria":          equipo.Categoria,
 			"region":             equipo.Region,
