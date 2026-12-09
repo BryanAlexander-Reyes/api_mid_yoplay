@@ -165,6 +165,7 @@ func (c *EquipoMIDController) Post() {
 		c.ServeJSON()
 		return
 	}
+	cantidadCapitanes := 0
 
 	for i := range equipo.Integrantes {
 		equipo.Integrantes[i].Nombre = strings.TrimSpace(equipo.Integrantes[i].Nombre)
@@ -177,11 +178,46 @@ func (c *EquipoMIDController) Post() {
 			c.Ctx.Output.SetStatus(http.StatusBadRequest)
 			c.Data["json"] = map[string]interface{}{
 				"ok":      false,
-				"mensaje": fmt.Sprintf("El integrante %d debe tener nombre y posición", i+1),
+				"mensaje": fmt.Sprintf("El integrante %d debe tener nombre, posición y número válido", i+1),
 			}
 			c.ServeJSON()
 			return
 		}
+		if strings.EqualFold(equipo.Integrantes[i].Posicion, "Capitán") || strings.EqualFold(equipo.Integrantes[i].Posicion, "Capitan") {
+			cantidadCapitanes++
+			equipo.Integrantes[i].Posicion = "Capitán"
+
+			if !regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`).MatchString(equipo.Integrantes[i].Correo) {
+				c.Ctx.Output.SetStatus(http.StatusBadRequest)
+				c.Data["json"] = map[string]interface{}{
+					"ok":      false,
+					"mensaje": "El Capitan debe de tener un correo valido",
+					"codigo":  "CorreoCapitanInvalido",
+				}
+				c.ServeJSON()
+				return
+			}
+			if !regexp.MustCompile(`^[0-9]+$`).MatchString(equipo.Integrantes[i].Telefono) {
+				c.Ctx.Output.SetStatus(http.StatusBadRequest)
+				c.Data["json"] = map[string]interface{}{
+					"ok":      false,
+					"mensaje": "El capitán debe tener un teléfono válido",
+					"codigo":  "TelefonoCapitanInvalido",
+				}
+				c.ServeJSON()
+				return
+			}
+		}
+	}
+	if cantidadCapitanes != 1 {
+		c.Ctx.Output.SetStatus(http.StatusBadRequest)
+		c.Data["json"] = map[string]interface{}{
+			"ok":      false,
+			"mensaje": "El equipo debe tener exactamente un capitán",
+			"codigo":  "CantidadCapitanesInvalida",
+		}
+		c.ServeJSON()
+		return
 	}
 
 	urlEquipos, err := web.AppConfig.String("url_equipos")
@@ -249,7 +285,7 @@ func (c *EquipoMIDController) Post() {
 
 	integrantesCreados := make([]map[string]interface{}, 0, len(equipo.Integrantes))
 
-	for i, integrante := range equipo.Integrantes {
+	for _, integrante := range equipo.Integrantes {
 		datosIntegrante := map[string]interface{}{
 			"IdEquipo": map[string]interface{}{
 				"Id": idEquipo,
@@ -268,7 +304,7 @@ func (c *EquipoMIDController) Post() {
 			datosIntegrante["Telefono"] = integrante.Telefono
 		}
 
-		respuestaIntegrante, estado, err := solicitudEquipo(
+		_, estado, err := solicitudEquipo(
 			http.MethodPost,
 			urlIntegrantes,
 			datosIntegrante,
@@ -302,9 +338,8 @@ func (c *EquipoMIDController) Post() {
 			c.Ctx.Output.SetStatus(http.StatusBadGateway)
 			c.Data["json"] = map[string]interface{}{
 				"ok":        false,
-				"mensaje":   fmt.Sprintf("El equipo se creó, pero falló el registro del integrante %d", i+1),
-				"id_equipo": idEquipo,
-				"detalle":   string(respuestaIntegrante),
+				"mensaje":  "No fue posible completar el registro del equipo",
+				"codigo" : "ErrorRegistroEquipo",
 			}
 			c.ServeJSON()
 			return
@@ -313,6 +348,7 @@ func (c *EquipoMIDController) Post() {
 		integrantesCreados = append(integrantesCreados, map[string]interface{}{
 			"nombre":   integrante.Nombre,
 			"posicion": integrante.Posicion,
+			"numero": integrante.Numero,
 			"correo":   integrante.Correo,
 			"telefono": integrante.Telefono,
 		})
