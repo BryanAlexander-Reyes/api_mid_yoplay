@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ type TorneoController struct {
 
 type TorneoEntrada struct {
 	IdTipoDeporte      int                 `json:"IdTipoDeporte"`
+	IdUsuario          int                 `json:"IdUsuario"`
 	NombreTorneo       string              `json:"NombreTorneo"`
 	FechaInicio        string              `json:"FechaInicio"`
 	FechaFin           string              `json:"FechaFin"`
@@ -158,35 +160,35 @@ func torneoObtenerID(respuesta []byte) int {
 }
 
 func torneoFecha(fecha string) (string, error) {
-    fecha = strings.TrimSpace(fecha)
+	fecha = strings.TrimSpace(fecha)
 
-    if fecha == "" {
-        return "", fmt.Errorf("la fecha es obligatoria")
-    }
+	if fecha == "" {
+		return "", fmt.Errorf("la fecha es obligatoria")
+	}
 
-    zonaColombia := time.FixedZone("Colombia", -5*60*60)
+	zonaColombia := time.FixedZone("Colombia", -5*60*60)
 
-    formatos := []string{
-        time.RFC3339,
-        "2006-01-02",
-        "2006-01-02 15:04:05",
-        "2006-01-02T15:04",
-        "2006-01-02T15:04:05",
-    }
+	formatos := []string{
+		time.RFC3339,
+		"2006-01-02",
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04",
+		"2006-01-02T15:04:05",
+	}
 
-    for _, formato := range formatos {
-        fechaParseada, err := time.ParseInLocation(
-            formato,
-            fecha,
-            zonaColombia,
-        )
+	for _, formato := range formatos {
+		fechaParseada, err := time.ParseInLocation(
+			formato,
+			fecha,
+			zonaColombia,
+		)
 
-        if err == nil {
-            return fechaParseada.Format(time.RFC3339), nil
-        }
-    }
+		if err == nil {
+			return fechaParseada.Format(time.RFC3339), nil
+		}
+	}
 
-    return "", fmt.Errorf("formato de fecha inválido: %s", fecha)
+	return "", fmt.Errorf("formato de fecha inválido: %s", fecha)
 }
 
 func (c *TorneoController) CrearTorneos() {
@@ -210,6 +212,13 @@ func (c *TorneoController) CrearTorneos() {
 	torneo.NombreTorneo = strings.TrimSpace(torneo.NombreTorneo)
 	torneo.Ubicacion = strings.TrimSpace(torneo.Ubicacion)
 	torneo.Objetivo = strings.TrimSpace(torneo.Objetivo)
+	if torneo.IdUsuario <= 0 {
+    responder(http.StatusBadRequest, map[string]interface{}{
+        "ok":      false,
+        "Mensaje": "El ID del usuario es obligatorio",
+    })
+    return
+}
 
 	if torneo.NombreTorneo == "" {
 		responder(http.StatusBadRequest, map[string]interface{}{
@@ -511,21 +520,22 @@ func (c *TorneoController) CrearTorneos() {
 	}
 
 	// 2. Crear el torneo con los IDs de las relaciones.
-	datosTorneo := map[string]interface{}{
-		"IdTipoDeporte": torneo.IdTipoDeporte,
-		"NombreTorneo":  torneo.NombreTorneo,
-		"FechaInicio":   fechaInicio,
-		"FechaFin":      fechaFin,
-		"Ubicacion":     torneo.Ubicacion,
-		"Objetivo":      torneo.Objetivo,
-		"IdImagen": map[string]interface{}{
-			"Id": idImagen,
-		},
-		"CantidadEquipo":     torneo.CantidadEquipo,
-		"IdTipoDistribucion": torneo.IdTipoDistribucion,
-		"CantidadGrupos":     torneo.CantidadGrupos,
-		"Activo":             true,
-	}
+datosTorneo := map[string]interface{}{
+    "IdUsuario":     torneo.IdUsuario,
+    "IdTipoDeporte": torneo.IdTipoDeporte,
+    "NombreTorneo":  torneo.NombreTorneo,
+    "FechaInicio":   fechaInicio,
+    "FechaFin":      fechaFin,
+    "Ubicacion":     torneo.Ubicacion,
+    "Objetivo":      torneo.Objetivo,
+    "IdImagen": map[string]interface{}{
+        "Id": idImagen,
+    },
+    "CantidadEquipo":     torneo.CantidadEquipo,
+    "IdTipoDistribucion": torneo.IdTipoDistribucion,
+    "CantidadGrupos":     torneo.CantidadGrupos,
+    "Activo":             true,
+}
 
 	if fechaFase != "" {
 		datosTorneo["FechaFase"] = fechaFase
@@ -640,57 +650,73 @@ func (c *TorneoController) CrearTorneos() {
 		"premiaciones": idsPremiaciones,
 	})
 }
-func (c *TorneoController) consultarCatalogo(clave string) {
-	url, err := web.AppConfig.String(clave)
+func (c *TorneoController) consultarCatalogo(clave string, filtros ...string) {
 
-	if err != nil || strings.TrimSpace(url) == "" {
-		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
-		c.Data["json"] = map[string]interface{}{
+	responder := func(status int, datos map[string]interface{}) {
+		c.Ctx.Output.SetStatus(status)
+		c.Data["json"] = datos
+		c.ServeJSON()
+	}
+
+	direccion, err := web.AppConfig.String(clave)
+
+	if err != nil || strings.TrimSpace(direccion) == "" {
+		responder(http.StatusInternalServerError, map[string]interface{}{
 			"ok":      false,
 			"Mensaje": "La URL del CRUD no está configurada",
-		}
-		c.ServeJSON()
+		})
 		return
+	}
+
+	urlConsulta, err := url.Parse(strings.TrimSpace(direccion))
+
+	if err != nil {
+		responder(http.StatusInternalServerError, map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "La URL del CRUD no es válida",
+		})
+		return
+	}
+
+	if len(filtros) > 0 {
+		parametros := urlConsulta.Query()
+		parametros.Set("query", strings.Join(filtros, ","))
+		urlConsulta.RawQuery = parametros.Encode()
 	}
 
 	respuesta, status, err := torneoSolicitud(
 		http.MethodGet,
-		strings.TrimSpace(url),
+		urlConsulta.String(),
 		nil,
 	)
 
 	if err != nil || status < 200 || status >= 300 {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]interface{}{
+		responder(http.StatusBadGateway, map[string]interface{}{
 			"ok":      false,
 			"Mensaje": "Falló la consulta al CRUD",
-		}
-		c.ServeJSON()
+		})
 		return
 	}
 
 	var datos struct {
-		Status int               `json:"status"`
-		Data   []json.RawMessage `json:"Data"`
+		Success bool              `json:"success"`
+		Status  int               `json:"status"`
+		Data    []json.RawMessage `json:"Data"`
 	}
 
 	if err := json.Unmarshal(respuesta, &datos); err != nil {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]interface{}{
+		responder(http.StatusBadGateway, map[string]interface{}{
 			"ok":      false,
 			"Mensaje": "La respuesta del CRUD no es válida",
-		}
-		c.ServeJSON()
+		})
 		return
 	}
 
-	if datos.Status != 200 {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]interface{}{
+	if datos.Status != 200 || !datos.Success {
+		responder(http.StatusBadGateway, map[string]interface{}{
 			"ok":      false,
 			"Mensaje": "El CRUD rechazó la consulta",
-		}
-		c.ServeJSON()
+		})
 		return
 	}
 
@@ -698,15 +724,11 @@ func (c *TorneoController) consultarCatalogo(clave string) {
 		datos.Data = []json.RawMessage{}
 	}
 
-	c.Ctx.Output.SetStatus(http.StatusOK)
-	c.Data["json"] = map[string]interface{}{
+	responder(http.StatusOK, map[string]interface{}{
 		"ok":      true,
 		"Mensaje": "Consulta exitosa",
 		"Data":    datos.Data,
-	}
-
-	c.ServeJSON()
-
+	})
 }
 func (c *TorneoController) ConsultarDeportes() {
 	c.consultarCatalogo("url_tipo_deporte")
@@ -714,4 +736,29 @@ func (c *TorneoController) ConsultarDeportes() {
 
 func (c *TorneoController) ConsultarDistribuciones() {
 	c.consultarCatalogo("url_tipo_distribucion")
+}
+
+func (c *TorneoController) ConsultarReglamentos() {
+
+	parametro := c.Ctx.Input.Param(":idDeporte")
+
+	idDeporte, err := strconv.Atoi(parametro)
+
+	if err != nil || idDeporte <= 0 {
+		c.Ctx.Output.SetStatus(http.StatusBadRequest)
+
+		c.Data["json"] = map[string]interface{}{
+			"ok":      false,
+			"Mensaje": "El ID del deporte no es válido",
+		}
+
+		c.ServeJSON()
+		return
+	}
+
+	c.consultarCatalogo(
+		"url_tipo_reglamento",
+		"TipoDeporte__Id:"+strconv.Itoa(idDeporte),
+		"Activo:true",
+	)
 }
