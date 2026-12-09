@@ -107,11 +107,9 @@ func (c *Info_usuario_midController) GetOne() {
 			usuario.Email,
 			c.Ctx.Request,
 		)
-		if err != nil {
-			c.writeError(http.StatusBadGateway, "No fue posible consultar el equipo vinculado al usuario.")
-			return
-		}
-		if equipo != "" {
+		// El perfil del usuario sigue siendo válido aunque el servicio opcional
+		// de integrantes no esté disponible o no tenga registros.
+		if err == nil && equipo != "" {
 			nombreEquipo = equipo
 		}
 	}
