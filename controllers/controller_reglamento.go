@@ -13,14 +13,17 @@ import (
 	beego "github.com/beego/beego/v2/server/web"
 )
 
-type ReglamentoEntrada struct {
-	IDTorneo         int    `json:"id_torneo"`
-	IDTipoReglamento int    `json:"id_tipo_reglamento"`
-	IDTipoDeporte    int    `json:"id_tipo_deporte"`
-	IDReglas         int    `json:"id_reglas"`
-	Idioma           string `json:"idioma"`
+type ReglaEntrada struct {
+    Regla string `json:"regla"`
 }
 
+type ReglamentoEntrada struct {
+    IDTorneo         int            `json:"id_torneo"`
+    IDTipoReglamento int            `json:"id_tipo_reglamento"`
+    IDTipoDeporte    int            `json:"id_tipo_deporte"`
+    Idioma           string         `json:"idioma"`
+    Reglas           []ReglaEntrada `json:"reglas"`
+}
 type ReglamentoMIDController struct {
 	beego.Controller
 }
@@ -70,251 +73,303 @@ func solicitudReglamento(
 
 	return contenido, respuesta.StatusCode, nil
 }
+func consultarDatosReglamento(
+    metodo string,
+    direccion string,
+    datos interface{},
+    destino interface{},
+) error {
 
-func buscarIDReglamento(datos interface{}) int {
-	switch valor := datos.(type) {
-	case map[string]interface{}:
-		for _, campo := range []string{
-			"id_reglamento",
-			"IdReglamento",
-			"IDReglamento",
-			"id",
-			"Id",
-			"ID",
-		} {
-			if dato, existe := valor[campo]; existe {
-				switch numero := dato.(type) {
-				case float64:
-					if numero > 0 {
-						return int(numero)
-					}
-				case string:
-					var id int
-					if _, err := fmt.Sscanf(numero, "%d", &id); err == nil && id > 0 {
-						return id
-					}
-				}
-			}
-		}
+    contenido, _, err := solicitudReglamento(
+        metodo,
+        direccion,
+        datos,
+    )
 
-		for _, dato := range valor {
-			if id := buscarIDReglamento(dato); id > 0 {
-				return id
-			}
-		}
+    if err != nil {
+        return err
+    }
 
-	case []interface{}:
-		for _, dato := range valor {
-			if id := buscarIDReglamento(dato); id > 0 {
-				return id
-			}
-		}
-	}
+    var respuesta struct {
+        Success bool            `json:"success"`
+        Status  int             `json:"status"`
+        Data    json.RawMessage `json:"Data"`
+    }
 
-	return 0
+    if err := json.Unmarshal(contenido, &respuesta); err != nil {
+        return err
+    }
+
+    if !respuesta.Success ||
+        (respuesta.Status != 200 && respuesta.Status != 201) {
+        return fmt.Errorf("el CRUD rechazó la solicitud")
+    }
+
+    if len(respuesta.Data) == 0 {
+        return fmt.Errorf("el CRUD no devolvió datos")
+    }
+
+    return json.Unmarshal(respuesta.Data, destino)
 }
+
 
 func (c *ReglamentoMIDController) CrearReglamento() {
-	var request ReglamentoEntrada
 
-	err := json.NewDecoder(c.Ctx.Request.Body).Decode(&request)
-	if err != nil {
-		c.Ctx.Output.SetStatus(http.StatusBadRequest)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "No se pudo leer la solicitud",
-			"error":   err.Error(),
-		}
-		c.ServeJSON()
-		return
-	}
+    responder := func(status int, mensaje string) {
+        c.Ctx.Output.SetStatus(status)
+        c.Data["json"] = map[string]interface{}{
+            "ok":      status >= 200 && status < 300,
+            "Mensaje": mensaje,
+        }
+        c.ServeJSON()
+    }
 
-	if request.IDTorneo <= 0 {
-		c.Ctx.Output.SetStatus(http.StatusBadRequest)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "El torneo es obligatorio",
-		}
-		c.ServeJSON()
-		return
-	}
+    var request ReglamentoEntrada
 
-	if request.IDTipoReglamento <= 0 {
-		c.Ctx.Output.SetStatus(http.StatusBadRequest)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "El tipo de reglamento es obligatorio",
-		}
-		c.ServeJSON()
-		return
-	}
+    if err := json.Unmarshal(
+        c.Ctx.Input.RequestBody,
+        &request,
+    ); err != nil {
+        responder(400, "El JSON del reglamento no es válido")
+        return
+    }
 
-	if request.IDTipoDeporte <= 0 {
-		c.Ctx.Output.SetStatus(http.StatusBadRequest)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "El tipo de deporte es obligatorio",
-		}
-		c.ServeJSON()
-		return
-	}
+    // 1. Validar los identificadores.
 
-	if request.IDReglas <= 0 {
-		c.Ctx.Output.SetStatus(http.StatusBadRequest)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "Debe seleccionar las reglas del reglamento",
-		}
-		c.ServeJSON()
-		return
-	}
+    if request.IDTorneo <= 0 {
+        responder(400, "El torneo es obligatorio")
+        return
+    }
 
-	request.Idioma = strings.TrimSpace(request.Idioma)
+    if request.IDTipoReglamento <= 0 {
+        responder(400, "El tipo de reglamento es obligatorio")
+        return
+    }
 
-	if request.Idioma == "" {
-		c.Ctx.Output.SetStatus(http.StatusBadRequest)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "El idioma es obligatorio",
-		}
-		c.ServeJSON()
-		return
-	}
+    if request.IDTipoDeporte <= 0 {
+        responder(400, "El tipo de deporte es obligatorio")
+        return
+    }
 
-	urlReglamentos, err := beego.AppConfig.String("url_reglamentos")
-	if err != nil || strings.TrimSpace(urlReglamentos) == "" {
-		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "No está configurada la dirección del CRUD de reglamentos",
-		}
-		c.ServeJSON()
-		return
-	}
+    request.Idioma = strings.TrimSpace(request.Idioma)
 
-	urlTorneos, err := beego.AppConfig.String("url_torneos")
-	if err != nil || strings.TrimSpace(urlTorneos) == "" {
-		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "No está configurada la dirección del CRUD de torneos",
-		}
-		c.ServeJSON()
-		return
-	}
+    if request.Idioma == "" {
+        responder(400, "El idioma es obligatorio")
+        return
+    }
 
-	urlReglas, err := beego.AppConfig.String("url_reglas")
-	if err != nil || strings.TrimSpace(urlReglas) == "" {
-		c.Ctx.Output.SetStatus(http.StatusInternalServerError)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "No está configurada la dirección del CRUD de reglas",
-		}
-		c.ServeJSON()
-		return
-	}
+    // 2. Validar las reglas.
 
-	_, _, err = solicitudReglamento(
-		http.MethodGet,
-		fmt.Sprintf("%s/%d", strings.TrimRight(urlTorneos, "/"), request.IDTorneo),
-		nil,
-	)
-	if err != nil {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "No se pudo verificar el torneo en el CRUD",
-			"error":   err.Error(),
-		}
-		c.ServeJSON()
-		return
-	}
+    if len(request.Reglas) == 0 {
+        responder(400, "Debe registrar mínimo una regla")
+        return
+    }
 
-	_, _, err = solicitudReglamento(
-		http.MethodGet,
-		fmt.Sprintf("%s/%d", strings.TrimRight(urlReglas, "/"), request.IDReglas),
-		nil,
-	)
-	if err != nil {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "No se pudieron verificar las reglas en el CRUD",
-			"error":   err.Error(),
-		}
-		c.ServeJSON()
-		return
-	}
+    descripciones := make([]string, 0)
 
-datosReglamento := map[string]interface{}{
-    "IdTipoReglamento": request.IDTipoReglamento,
-	"IdTorneo": map[string]interface{}{
-   		 "Id": request.IDTorneo,
-	},
-    "IdTipoDeporte":    request.IDTipoDeporte,
-    "IdReglas":         request.IDReglas,
-    "Idioma":           request.Idioma,
-    "Activo":           true,
-}
+    for i, regla := range request.Reglas {
 
-	contenido, _, err := solicitudReglamento(
-		http.MethodPost,
-		urlReglamentos,
-		datosReglamento,
-	)
-	if err != nil {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "No se pudo registrar el reglamento en el CRUD",
-			"error":   err.Error(),
-		}
+        descripcion := strings.TrimSpace(regla.Regla)
 
-		c.ServeJSON()
-		return
+        if descripcion == "" {
+            responder(400, fmt.Sprintf(
+                "La regla %d no puede estar vacía", i+1,
+            ))
+            return
+        }
 
-	}
-	fmt.Println("Respuesta del CRUD de reglamentos:", string(contenido))
+        descripciones = append(descripciones, descripcion)
+    }
 
-	var resultado interface{}
+    // 3. Obtener las URLs de los CRUD.
 
-	if err := json.Unmarshal(contenido, &resultado); err != nil {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "La respuesta del CRUD de reglamentos no es válida",
-		}
-		c.ServeJSON()
-		return
-	}
+    urls := make(map[string]string)
 
-	idReglamento := buscarIDReglamento(resultado)
+    for _, clave := range []string{
+        "url_torneos",
+        "url_reglamentos",
+        "url_reglas",
+        "url_tipo_reglamento",
+    } {
+        direccion, err := beego.AppConfig.String(clave)
 
-	if idReglamento <= 0 {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]string{
-			"Mensaje": "El CRUD no devolvió el identificador del reglamento",
-		}
-		c.ServeJSON()
-		return
-	}
+        if err != nil || strings.TrimSpace(direccion) == "" {
+            responder(500, "No está configurada: "+clave)
+            return
+        }
 
-	datosTorneo := map[string]interface{}{
-		"IdReglamento": map[string]interface{}{
-			"Id": idReglamento,
-		},
-	}
+        urls[clave] = strings.TrimRight(
+            strings.TrimSpace(direccion), "/",
+        )
+    }
 
-	_, _, err = solicitudReglamento(
-		http.MethodPut,
-		fmt.Sprintf("%s/%d", strings.TrimRight(urlTorneos, "/"), request.IDTorneo),
-		datosTorneo,
-	)
-	if err != nil {
-		c.Ctx.Output.SetStatus(http.StatusBadGateway)
-		c.Data["json"] = map[string]interface{}{
-			"Mensaje":       "El reglamento se creó, pero no se pudo vincular con el torneo",
-			"id_reglamento": idReglamento,
-			"error":         err.Error(),
-		}
-		c.ServeJSON()
-		return
-	}
+    // 4. Verificar el torneo.
 
-	c.Ctx.Output.SetStatus(http.StatusCreated)
-	c.Data["json"] = map[string]interface{}{
-		"ok":            true,
-		"Mensaje":       "Reglamento registrado y vinculado con el torneo correctamente",
-		"id_reglamento": idReglamento,
-		"id_torneo":     request.IDTorneo,
-		"id_reglas":     request.IDReglas,
-	}
-	c.ServeJSON()
+    var torneo struct {
+        Id            int
+        IdTipoDeporte int
+        Activo        bool
+    }
+
+    err := consultarDatosReglamento(
+        http.MethodGet,
+        fmt.Sprintf("%s/%d",
+            urls["url_torneos"],
+            request.IDTorneo,
+        ),
+        nil,
+        &torneo,
+    )
+
+    if err != nil {
+        responder(502, "No se pudo verificar el torneo")
+        return
+    }
+
+    if torneo.Id != request.IDTorneo || !torneo.Activo {
+        responder(400, "El torneo no existe o está inactivo")
+        return
+    }
+
+    if torneo.IdTipoDeporte != request.IDTipoDeporte {
+        responder(400, "El deporte no corresponde al torneo")
+        return
+    }
+
+    // 5. Verificar el tipo de reglamento.
+
+    var tipoReglamento struct {
+        Id          int
+        Activo      bool
+        TipoDeporte struct {
+            Id int
+        }
+    }
+
+    err = consultarDatosReglamento(
+        http.MethodGet,
+        fmt.Sprintf("%s/%d",
+            urls["url_tipo_reglamento"],
+            request.IDTipoReglamento,
+        ),
+        nil,
+        &tipoReglamento,
+    )
+
+    if err != nil {
+        responder(502, "No se pudo consultar el tipo de reglamento")
+        return
+    }
+
+    if tipoReglamento.Id != request.IDTipoReglamento ||
+        !tipoReglamento.Activo ||
+        tipoReglamento.TipoDeporte.Id != torneo.IdTipoDeporte {
+
+        responder(400, "El tipo de reglamento no corresponde al deporte")
+        return
+    }
+
+    // 6. Verificar que el torneo no tenga otro reglamento.
+
+    var existentes []struct {
+        Id int
+    }
+
+    err = consultarDatosReglamento(
+        http.MethodGet,
+        fmt.Sprintf("%s?query=IdTorneo__Id:%d",
+            urls["url_reglamentos"],
+            request.IDTorneo,
+        ),
+        nil,
+        &existentes,
+    )
+
+    if err != nil {
+        responder(502, "No se pudieron consultar los reglamentos existentes")
+        return
+    }
+
+    if len(existentes) > 0 {
+        responder(409, "El torneo ya tiene un reglamento registrado")
+        return
+    }
+
+    // 7. Crear las reglas en el CRUD Clase.
+
+    datosReglas := map[string]interface{}{
+        "CantidadReglas": len(descripciones),
+        "Descripcion":    strings.Join(descripciones, "\n"),
+        "Activo":         true,
+    }
+
+    var reglasCreadas struct {
+        Id int
+    }
+
+    err = consultarDatosReglamento(
+        http.MethodPost,
+        urls["url_reglas"],
+        datosReglas,
+        &reglasCreadas,
+    )
+
+    if err != nil || reglasCreadas.Id <= 0 {
+        responder(502, "No se pudo confirmar la creación de las reglas")
+        return
+    }
+
+    // 8. Crear el reglamento.
+
+    datosReglamento := map[string]interface{}{
+        "IdTorneo": map[string]interface{}{
+            "Id": torneo.Id,
+        },
+        "IdTipoReglamento": request.IDTipoReglamento,
+        "IdTipoDeporte":    torneo.IdTipoDeporte,
+        "IdReglas":         reglasCreadas.Id,
+        "Idioma":           request.Idioma,
+        "Activo":           true,
+    }
+
+    var reglamentoCreado struct {
+        Id int
+    }
+
+    err = consultarDatosReglamento(
+        http.MethodPost,
+        urls["url_reglamentos"],
+        datosReglamento,
+        &reglamentoCreado,
+    )
+
+    if err != nil || reglamentoCreado.Id <= 0 {
+
+        c.Ctx.Output.SetStatus(http.StatusBadGateway)
+
+        c.Data["json"] = map[string]interface{}{
+            "ok":        false,
+            "Mensaje":   "Las reglas se crearon, pero no se pudo confirmar la creación del reglamento",
+            "id_reglas": reglasCreadas.Id,
+            "id_torneo": torneo.Id,
+        }
+
+        c.ServeJSON()
+        return
+    }
+
+    // 9. Confirmar la creación.
+
+    c.Ctx.Output.SetStatus(http.StatusCreated)
+
+    c.Data["json"] = map[string]interface{}{
+        "ok":            true,
+        "Mensaje":       "Reglamento y reglas creados correctamente",
+        "id_reglamento": reglamentoCreado.Id,
+        "id_torneo":     torneo.Id,
+        "id_reglas":     reglasCreadas.Id,
+        "cantidad_reglas": len(descripciones),
+    }
+
+    c.ServeJSON()
 }
