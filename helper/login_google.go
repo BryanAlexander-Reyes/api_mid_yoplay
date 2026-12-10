@@ -16,8 +16,8 @@ import (
 	"google.golang.org/api/idtoken"
 )
 
-func ValidarTokenGoogle(ctx context.Context, token string)(*models.UsuarioGoogle, error){
-	if token == ""{
+func ValidarTokenGoogle(ctx context.Context, token string) (*models.UsuarioGoogle, error) {
+	if token == "" {
 		return nil, errors.New("el token es obligatorio")
 	}
 
@@ -26,51 +26,50 @@ func ValidarTokenGoogle(ctx context.Context, token string)(*models.UsuarioGoogle
 		return nil, errors.New("el cliente id de google no esta configurado")
 	}
 
-	payload, err := idtoken.Validate(ctx,token, clientID)
-	if err !=nil{
+	payload, err := idtoken.Validate(ctx, token, clientID)
+	if err != nil {
 		return nil, fmt.Errorf("No fue posible validar el token de google: %w", err)
 	}
-	if payload.Issuer != "accounts.google.com" && 
-	payload.Issuer != "https://accounts.google.com"{
+	if payload.Issuer != "accounts.google.com" &&
+		payload.Issuer != "https://accounts.google.com" {
 		return nil, errors.New("el emisor del token no es valido")
 	}
 
 	correo, ok := payload.Claims["email"].(string)
 
-	if !ok || correo == ""{
+	if !ok || correo == "" {
 		return nil, errors.New("No fue posible obtener el correo de google")
 	}
 
 	correoVerificado, ok := payload.Claims["email_verified"].(bool)
 
-	if !ok || !correoVerificado{
+	if !ok || !correoVerificado {
 		return nil, errors.New("el correo de Google no esta verificado")
 	}
 
-	validarDominio:= strings.HasSuffix(correo, "@gmail.com")
+	validarDominio := strings.HasSuffix(correo, "@gmail.com")
 	if !validarDominio {
 		return nil, errors.New("el correo no pertenece al dominio de Gmail")
 	}
 
 	subject := payload.Subject
-	if subject ==""{
+	if subject == "" {
 		return nil, errors.New("No fue posible obtener el identificador de Google")
 	}
 
 	return &models.UsuarioGoogle{
 		Subject: subject,
-		Correo: correo,
+		Correo:  correo,
 	}, nil
 
 }
 
-
-func VincularIdGoogle(idUsuario int, IdGoogle string)error {
+func VincularIdGoogle(idUsuario int, IdGoogle string) error {
 	urlUsuario, err := beego.AppConfig.String("url_usuario")
-	if err != nil || urlUsuario == "" {	
+	if err != nil || urlUsuario == "" {
 		return errors.New("No fue posible obtner la Url del usuario")
 	}
-	urlConsulta := urlUsuario +"/" +strconv.Itoa(idUsuario)+"/google"
+	urlConsulta := urlUsuario + "/" + strconv.Itoa(idUsuario) + "/google"
 
 	solicitud := map[string]string{
 		"id_google": IdGoogle,
@@ -80,7 +79,7 @@ func VincularIdGoogle(idUsuario int, IdGoogle string)error {
 		return fmt.Errorf("No fue posible convertir la solicitud a JSON: %w", err)
 	}
 
-	peticion, err :=http.NewRequest(http.MethodPut, urlConsulta, bytes.NewBuffer(cuerpo))
+	peticion, err := http.NewRequest(http.MethodPut, urlConsulta, bytes.NewBuffer(cuerpo))
 	if err != nil {
 		return fmt.Errorf("No fue posible crear la solicitud: %w", err)
 	}
@@ -95,10 +94,9 @@ func VincularIdGoogle(idUsuario int, IdGoogle string)error {
 		return fmt.Errorf("No fue posible ejecutar la solicitud: %w", err)
 	}
 	defer respuesta.Body.Close()
-	if respuesta.StatusCode != http.StatusOK{
+	if respuesta.StatusCode != http.StatusOK {
 		return fmt.Errorf("El crud respondio con el estao: %d", respuesta.StatusCode)
 	}
-
 
 	return nil
 }

@@ -19,7 +19,6 @@ type TorneoController struct {
 }
 
 type TorneoEntrada struct {
-	IdUsuario          int                 `json:"IdUsuario"`
 	IdTipoDeporte      int                 `json:"IdTipoDeporte"`
 	IdUsuario          int                 `json:"IdUsuario"`
 	NombreTorneo       string              `json:"NombreTorneo"`

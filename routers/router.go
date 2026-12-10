@@ -33,4 +33,9 @@ func init() {
 	beego.Router("/api/vincularGoogle", &controllers.MidLoginGoogleController{}, "post:VincularGoogle")
 	beego.Router("/api/tipo_deporte", &controllers.TorneoController{}, "get:ConsultarDeportes")
 	beego.Router("/api/tipo_distribucion", &controllers.TorneoController{}, "get:ConsultarDistribuciones")
+	beego.Router(
+		"/api/torneos/:id/pdf",
+		&controllers.TorneoPDFController{},
+		"get:DescargarPDF",
+	)
 }

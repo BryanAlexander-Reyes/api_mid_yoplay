@@ -20,11 +20,11 @@ type responseUsuario struct {
 }
 
 type IdUsuario struct {
-	ID       int    `json:"Id"`
-	Email    string `json:"Email"`
-	Nombre   string `json:"nombre"`
-	Apellido string `json:"apellido"`
-	Activo bool  `json:"activo"`
+	ID       int     `json:"Id"`
+	Email    string  `json:"Email"`
+	Nombre   string  `json:"nombre"`
+	Apellido string  `json:"apellido"`
+	Activo   bool    `json:"activo"`
 	IdGoogle *string `json:"idGoogle"`
 }
 type responseContrasena struct {
